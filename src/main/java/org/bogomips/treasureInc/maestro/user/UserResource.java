@@ -60,7 +60,8 @@ public class UserResource {
     private static Uni<User> persistNewUser() {
         var user = new User();
         user.publicKey = User.generatePublicKey();
-        user.privateKey = User.generatePrivateKey();
+        // the key is never returned nor stored in clear: only its salted hash is written, as the engine does
+        user.privateKeyHash = PrivateKeyHash.hash(User.generatePrivateKey());
         user.money = User.DEFAULT_MONEY;
         user.createdAt = new Timestamp(System.currentTimeMillis());
         user.updatedAt = new Timestamp(System.currentTimeMillis());

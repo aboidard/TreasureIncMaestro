@@ -33,6 +33,17 @@ Sur le port public `8082`, `/q/*` répond `404`. Ils restent joignables depuis l
 Pour l'interface d'administration, `GET /admin/health` renvoie le même rapport que `/q/health`
 (`200` si tout est `UP`, `503` sinon), derrière la clé d'API.
 
+## Joueurs (`/users`) et clés privées
+
+La colonne `users.private_key` ne contient jamais la clé privée en clair, mais son hachage salé
+`sha256$<sel>$<hash>` écrit par le moteur (voir « Clés des joueurs » dans le README du moteur) ; la base refuse toute
+autre valeur (contrainte `users_private_key_hashed`). Maestro ne lit jamais cette colonne :
+
+- le champ correspondant de l'entité (`User.privateKeyHash`) n'est ni renvoyé ni accepté par l'API REST (`@JsonIgnore`) ;
+- `POST /users` tire une clé (par `SecureRandom`) et n'en écrit que le hachage salé : la clé n'est renvoyée à
+  personne, le joueur ainsi créé ne peut donc pas se connecter depuis le jeu (comme avant ce changement, où la clé
+  n'était déjà pas renvoyée).
+
 ## Administration de la production (`/admin`)
 
 ### D'où viennent les données
