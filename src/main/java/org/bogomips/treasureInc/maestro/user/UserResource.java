@@ -6,7 +6,6 @@ import io.smallrye.mutiny.Uni;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import org.jboss.logging.Logger;
-import org.jboss.resteasy.reactive.ResponseStatus;
 
 import java.sql.Timestamp;
 import java.util.List;
@@ -33,13 +32,7 @@ public class UserResource {
         return User.findByPublicKey(publicKey).onItem().ifNull().failWith(NotFoundException::new);
     }
 
-    @POST
-    @Produces(MediaType.APPLICATION_JSON)
-    @ResponseStatus(201)
-    public Uni<User> createUser() {
-        LOG.debug("Creating new user");
-        return persistNewUser().onItem().ifNull().failWith(NotFoundException::new);
-    }
+    // no POST: players are created by the engine only, the one place that hands the private key to the player
 
     @PUT
     @Produces(MediaType.APPLICATION_JSON)
@@ -55,18 +48,5 @@ public class UserResource {
                     foundUser.money = user.money;
                     foundUser.updatedAt = new Timestamp(System.currentTimeMillis());
                 });
-    }
-
-    private static Uni<User> persistNewUser() {
-        var user = new User();
-        user.publicKey = User.generatePublicKey();
-        user.privateKey = User.generatePrivateKey();
-        user.money = User.DEFAULT_MONEY;
-        user.createdAt = new Timestamp(System.currentTimeMillis());
-        user.updatedAt = new Timestamp(System.currentTimeMillis());
-        user.lastLogin = new Timestamp(System.currentTimeMillis());
-
-        LOG.info(STR."New user created : \{user.publicKey}");
-        return user.persist();
     }
 }

@@ -1,6 +1,6 @@
 package org.bogomips.treasureInc.maestro.user;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.quarkus.hibernate.reactive.panache.PanacheEntityBase;
 import io.smallrye.mutiny.Uni;
 import jakarta.persistence.*;
@@ -10,11 +10,6 @@ import java.sql.Timestamp;
 @Entity
 @Table(name = "users")
 public class User extends PanacheEntityBase {
-    public static String  CHARACTERS_PRIVATE_KEY = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    public static String  CHARACTERS_PUBLIC_KEY = "0123456789";
-    public static int DEFAULT_MONEY = 100000;
-    public static int PRIVATE_KEY_LENGTH = 30;
-    public static int PUBLIC_KEY_LENGTH = 11;
     @Id
     @SequenceGenerator(name = "users_id_seq", sequenceName = "users_id_seq", allocationSize = 1)
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "users_id_seq")
@@ -23,9 +18,13 @@ public class User extends PanacheEntityBase {
     @Column(name = "public_key")
     public String publicKey;
 
+    /**
+     * Not the private key: its salted hash ({@link PrivateKeyHash}), the only form stored. Never read nor written
+     * through the REST API.
+     */
     @Column(name = "private_key")
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    public String privateKey;
+    @JsonIgnore
+    public String privateKeyHash;
 
     public Integer money;
 
@@ -41,10 +40,11 @@ public class User extends PanacheEntityBase {
     public User() {
     }
 
+    /** A user whose private key is {@code privateKey}: only its salted hash is kept. */
     @SuppressWarnings("unused")
     public User(String publicKey, String privateKey, Integer money) {
         this.publicKey = publicKey;
-        this.privateKey = privateKey;
+        this.privateKeyHash = PrivateKeyHash.hash(privateKey);
         this.money = money;
     }
 
@@ -62,23 +62,5 @@ public class User extends PanacheEntityBase {
 
     public static Uni<Long> countByCreatedAtGreaterThanOrEqual(Timestamp timestamp) {
         return find("createdAt >= ?1", timestamp).count();
-    }
-
-    public static String generatePrivateKey() {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < PRIVATE_KEY_LENGTH; i++) {
-            int index = (int) (CHARACTERS_PRIVATE_KEY.length() * Math.random());
-            sb.append(CHARACTERS_PRIVATE_KEY.charAt(index));
-        }
-        return sb.toString();
-    }
-
-    public static String generatePublicKey() {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < PUBLIC_KEY_LENGTH; i++) {
-            int index = (int) (CHARACTERS_PUBLIC_KEY.length() * Math.random());
-            sb.append(CHARACTERS_PUBLIC_KEY.charAt(index));
-        }
-        return sb.toString();
     }
 }
