@@ -124,7 +124,7 @@ public class AdminResource {
     }
 
     /**
-     * Every event, open or not: {events: [{code, name, description, image, level, floors,
+     * Every event, open or not: {events: [{code, name, description, image, level, biome, floors,
      * rewards: {gems, money, items}, maxPerDay, start, end, enabled, open, sortOrder, updatedAt}]}.
      */
     @GET
@@ -134,9 +134,10 @@ public class AdminResource {
     }
 
     /**
-     * Creates the event of this code, or replaces it: {name, description, image, level (1 easy to 3 hard), floors
-     * (1 to 10), rewards: {gems, money, items}, maxPerDay (0: no limit, 1 by default), start, end (ISO-8601, null:
-     * not limited), enabled, sortOrder}. Every engine instance knows it within engine.events.refresh. 400 with what is
+     * Creates the event of this code, or replaces it: {name, description, image, level (1 easy to 3 hard), biome
+     * (where its expedition happens, whatever its level: mine by default, garden or lac), floors (1 to 10),
+     * rewards: {gems, money, items}, maxPerDay (0: no limit, 1 by default), start, end (ISO-8601, null: not
+     * limited), enabled, sortOrder}. Every engine instance knows it within engine.events.refresh. 400 with what is
      * wrong.
      */
     @PUT
