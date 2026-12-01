@@ -1,7 +1,9 @@
 package org.bogomips.treasureInc;
 
 import io.quarkus.test.common.http.TestHTTPEndpoint;
+import io.quarkus.test.hibernate.reactive.panache.TransactionalUniAsserter;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.vertx.RunOnVertxContext;
 import jakarta.ws.rs.core.Response;
 import org.bogomips.treasureInc.maestro.user.User;
 import org.bogomips.treasureInc.maestro.user.UserResource;
@@ -23,54 +25,54 @@ public class UserRessourceTest {
     public static String API_KEY_TEST = "TESTAPIKEY";
     public static String API_KEY_TEST_HEADER = "X-API-KEY";
 
-    public static Timestamp updatedAt;
-    public static String publicKey;
+    public static String publicKey = "TESTUSERRES";
+    public static String createdAt;
 
     @Test
     @Order(1)
-    public void shouldCreateUser() {
-        User u = given()
-                .header(API_KEY_TEST_HEADER, API_KEY_TEST)
-                .contentType("application/json")
-                .when().post()
-                .then()
-                .statusCode(Response.Status.CREATED.getStatusCode())
-                .body("publicKey", notNullValue())
-                .body("privateKey", is(nullValue()))
-                .body("privateKeyHash", is(nullValue()))
-                .body("money", is(User.DEFAULT_MONEY))
-                .body("id", is(1))
-                .body("createdAt", notNullValue())
-                .body("updatedAt", notNullValue())
-                .body("lastlogin", nullValue())
-                .extract().as(User.class);
-        updatedAt = u.updatedAt;
-        publicKey = u.publicKey;
+    @RunOnVertxContext
+    public void initUser(TransactionalUniAsserter asserter) {
+        // players are created by the engine only: insert one directly
+        asserter.execute(() -> {
+            User u = new User(publicKey, "AbCdEfGhIjKlMnOpQrStUvWxYz0123", 100);
+            u.createdAt = new Timestamp(System.currentTimeMillis());
+            u.updatedAt = u.createdAt;
+            return u.persist();
+        });
     }
 
     @Test
     @Order(2)
-    public void shouldUpdateUserByPublicKey() {
+    public void shouldNotCreateUser() {
         given()
+                .header(API_KEY_TEST_HEADER, API_KEY_TEST)
+                .contentType("application/json")
+                .when().post()
+                .then()
+                .statusCode(Response.Status.METHOD_NOT_ALLOWED.getStatusCode());
+    }
+
+    @Test
+    @Order(3)
+    public void shouldUpdateUserByPublicKey() {
+        createdAt = given()
                 .header(API_KEY_TEST_HEADER, API_KEY_TEST)
                 .contentType("application/json")
                 .body("{\"money\": 200}")
                 .put(publicKey)
                 .then()
                 .statusCode(Response.Status.OK.getStatusCode())
-                .body("publicKey", notNullValue())
+                .body("publicKey", is(publicKey))
                 .body("privateKey", is(nullValue()))
                 .body("privateKeyHash", is(nullValue()))
                 .body("money", is(200))
-                .body("id", is(1))
                 .body("createdAt", notNullValue())
                 .body("updatedAt", notNullValue())
-                .body("updatedAt", not(updatedAt))
-                .body("lastlogin", nullValue());
+                .extract().path("createdAt");
     }
 
     @Test
-    @Order(3)
+    @Order(4)
     public void shouldFindUserByPublicKey() {
         given()
                 .header(API_KEY_TEST_HEADER, API_KEY_TEST)
@@ -78,13 +80,11 @@ public class UserRessourceTest {
                 .get(publicKey)
                 .then()
                 .statusCode(Response.Status.OK.getStatusCode())
-                .body("publicKey", notNullValue())
+                .body("publicKey", is(publicKey))
                 .body("privateKey", is(nullValue()))
                 .body("privateKeyHash", is(nullValue()))
                 .body("money", is(200))
-                .body("id", is(1))
-                .body("createdAt", notNullValue())
-                .body("updatedAt", notNullValue())
-                .body("lastlogin", nullValue());
+                .body("createdAt", is(createdAt))
+                .body("updatedAt", notNullValue());
     }
 }

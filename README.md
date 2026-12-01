@@ -40,9 +40,8 @@ La colonne `users.private_key` ne contient jamais la clé privée en clair, mais
 autre valeur (contrainte `users_private_key_hashed`). Maestro ne lit jamais cette colonne :
 
 - le champ correspondant de l'entité (`User.privateKeyHash`) n'est ni renvoyé ni accepté par l'API REST (`@JsonIgnore`) ;
-- `POST /users` tire une clé (par `SecureRandom`) et n'en écrit que le hachage salé : la clé n'est renvoyée à
-  personne, le joueur ainsi créé ne peut donc pas se connecter depuis le jeu (comme avant ce changement, où la clé
-  n'était déjà pas renvoyée).
+- Maestro ne crée pas de joueur (`POST /users` a été supprimé) : seul le moteur crée les comptes, car c'est lui qui
+  remet la clé privée au joueur. Un compte créé par Maestro n'aurait pas pu se connecter.
 
 ## Administration de la production (`/admin`)
 
