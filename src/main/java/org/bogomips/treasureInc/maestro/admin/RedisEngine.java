@@ -38,6 +38,8 @@ class RedisEngine implements Engine {
     static final String LIST_PORTALS = "listPortals";
     static final String SAVE_PORTAL = "savePortal";
     static final String DELETE_PORTAL = "deletePortal";
+    static final String LIST_GAME_CHARACTERS = "listGameCharacters";
+    static final String SAVE_GAME_CHARACTER = "saveGameCharacter";
 
     private final ReactivePubSubCommands<String> pubsub;
     private final ObjectMapper mapper;
@@ -125,6 +127,17 @@ class RedisEngine implements Engine {
     public Uni<JsonNode> deletePortal(String code) {
         return request(DELETE_PORTAL, mapper.createObjectNode().put("code", code), settingsTimeout)
                 .map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> listGameCharacters() {
+        return request(LIST_GAME_CHARACTERS, mapper.createObjectNode(), settingsTimeout)
+                .map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> saveGameCharacter(JsonNode character) {
+        return request(SAVE_GAME_CHARACTER, character, settingsTimeout).map(reply -> reply.path("payload"));
     }
 
     private GameSettings settings(JsonNode reply) {
