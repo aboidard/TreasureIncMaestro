@@ -153,6 +153,37 @@ du moteur. Les trois endpoints répondent les réglages :
 Erreurs : `400` `{"message": …}` si le moteur refuse la valeur, `504` sans réponse du moteur dans
 `maestro.engine.settings-timeout` (10 s), `502` s'il répond par une erreur.
 
+### `GET /admin/events`, `PUT /admin/events/{code}`, `DELETE /admin/events/{code}` — évènements
+
+Les évènements (expéditions limitées dans le temps ou spéciales) sont gardés par le moteur (table `game_events`,
+recopiée dans Redis) : Maestro les lit et les change par les requêtes `listEvents`, `saveEvent` et `deleteEvent`.
+
+- `GET /admin/events` : `{events: [{code, name, description, image, level, biome, floors, rewards: {gems, money, items},
+  maxPerDay, start, end, enabled, open, sortOrder, updatedAt}]}`, ouverts ou non.
+- `PUT /admin/events/{code}` `{name, description, image, level (1 à 3), biome (mine, garden ou lac), floors (1 à 10),
+  rewards: {gems, money, items (0 à 15)}, maxPerDay (0 : sans limite), start, end (ISO-8601 ou null), enabled,
+  sortOrder}` : crée ou remplace l'évènement.
+- `DELETE /admin/events/{code}` : les expéditions déjà envoyées reviennent quand même.
+
+### `GET /admin/portals`, `PUT /admin/portals/{code}`, `DELETE /admin/portals/{code}` — portails d'invocation
+
+Les portails sont gardés par le moteur (tables `game_portals` et `game_portal_characters`, recopiées dans la clé Redis
+`treasure_inc.portals`) : Maestro les lit et les change par les requêtes `listPortals`, `savePortal` et
+`deletePortal`. Une modification est écrite **tout de suite** dans PostgreSQL par le moteur, sans attendre la
+synchronisation, puis dans Redis ; chaque instance du moteur la connaît dans `engine.portals.refresh` (30 s).
+
+- `GET /admin/portals` : `{portals: [{code, name, image, cost, currency, enabled, sortOrder, characters: [{num, rate}],
+  rates: [{rank, percent}], updatedAt}], characters: [tous les personnages du jeu], rankRates: [chance habituelle de
+  chaque rang], multi}`, activés ou non.
+- `PUT /admin/portals/{code}` `{name, image, cost, currency, enabled, sortOrder, characters: [{num, rate}]}` : crée ou
+  remplace le portail. `image` : un sprite du client (`Resources/Portals/<image>`) ou l'URL d'une image, affichée à la
+  place des anneaux animés ; `cost` : prix d'un tirage dans `currency` (`gems` par défaut, ou `money` pour l'or) ;
+  `rate` : chance du personnage en pour cent, trois décimales au plus, 100 % au total.
+- `DELETE /admin/portals/{code}` : les personnages déjà invoqués restent à leurs joueurs.
+
+Erreurs (évènements et portails) : `400` `{"message": …}` avec la raison donnée par le moteur (ou quand il n'y a rien à
+supprimer), `504` sans réponse dans `maestro.engine.settings-timeout`, `502` s'il répond par une erreur.
+
 ### `GET /admin/status` — résumé de production
 
 Réponse `200` (contrat figé, utilisé par la page d'administration du site web) :

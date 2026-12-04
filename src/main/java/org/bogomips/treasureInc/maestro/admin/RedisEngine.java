@@ -35,6 +35,9 @@ class RedisEngine implements Engine {
     static final String LIST_EVENTS = "listEvents";
     static final String SAVE_EVENT = "saveEvent";
     static final String DELETE_EVENT = "deleteEvent";
+    static final String LIST_PORTALS = "listPortals";
+    static final String SAVE_PORTAL = "savePortal";
+    static final String DELETE_PORTAL = "deletePortal";
 
     private final ReactivePubSubCommands<String> pubsub;
     private final ObjectMapper mapper;
@@ -105,6 +108,22 @@ class RedisEngine implements Engine {
     @Override
     public Uni<JsonNode> deleteEvent(String code) {
         return request(DELETE_EVENT, mapper.createObjectNode().put("code", code), settingsTimeout)
+                .map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> listPortals() {
+        return request(LIST_PORTALS, mapper.createObjectNode(), settingsTimeout).map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> savePortal(JsonNode portal) {
+        return request(SAVE_PORTAL, portal, settingsTimeout).map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> deletePortal(String code) {
+        return request(DELETE_PORTAL, mapper.createObjectNode().put("code", code), settingsTimeout)
                 .map(reply -> reply.path("payload"));
     }
 
