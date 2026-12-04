@@ -36,6 +36,18 @@ public interface Engine {
     /** Deletes an event; fails like {@link #sendGift} ({@link RejectedException} when there is none). */
     Uni<com.fasterxml.jackson.databind.JsonNode> deleteEvent(String code);
 
+    /**
+     * Every portal, enabled or not, read by the engine from the database, with what the administration needs to edit
+     * them: {"portals": [...], "characters": [...], "rankRates": [...], "multi"}. Fails like {@link #forceSync}.
+     */
+    Uni<com.fasterxml.jackson.databind.JsonNode> listPortals();
+
+    /** Creates or replaces a portal (the engine checks it and writes it to PostgreSQL); fails like {@link #sendGift}. */
+    Uni<com.fasterxml.jackson.databind.JsonNode> savePortal(com.fasterxml.jackson.databind.JsonNode portal);
+
+    /** Deletes a portal; fails like {@link #sendGift} ({@link RejectedException} when there is none). */
+    Uni<com.fasterxml.jackson.databind.JsonNode> deletePortal(String code);
+
     class TimeoutException extends RuntimeException {
         public TimeoutException(String type, java.time.Duration timeout) {
             super("The engine did not answer \"" + type + "\" within " + timeout.toMillis() + " ms");

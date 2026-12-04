@@ -161,6 +161,48 @@ public class AdminResource {
         return engine.deleteEvent(code).map(deleted -> Response.ok(deleted).build());
     }
 
+    /**
+     * Every portal, enabled or not, as the engine reads them from the database: {portals: [{code, name, image, cost,
+     * currency (gems or money), enabled, sortOrder, characters: [{num, rate}], rates: [{rank, percent}], updatedAt}],
+     * characters: [every character of the game: {num, name, rank, stats, skills}], rankRates: [{rank, percent}] the
+     * usual chance of each rank, multi: the draws of a multiple summon}.
+     */
+    @GET
+    @Path("/portals")
+    public Uni<JsonNode> portals() {
+        return engine.listPortals();
+    }
+
+    /**
+     * Creates the portal of this code, or replaces it: {name, image (a sprite of the client or the URL of a picture,
+     * shown instead of the animated rings), cost (price of one draw), currency (gems by default, or money), enabled,
+     * sortOrder, characters: [{num, rate}]}, rate the chance of the character in percent (three decimals at most, 100
+     * in all). The engine writes it to PostgreSQL at once, then to Redis; every engine instance knows it within
+     * engine.portals.refresh. 400 with what is wrong.
+     */
+    @PUT
+    @Path("/portals/{code}")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Uni<Response> savePortal(@PathParam("code") String code, JsonNode portal) {
+        if (portal == null || !portal.isObject()) {
+            return Uni.createFrom().item(error(Response.Status.BAD_REQUEST,
+                    "A portal is required: {name, image, cost, currency, enabled, sortOrder, characters}"));
+        }
+        ObjectNode body = ((ObjectNode) portal.deepCopy()).put("code", code);
+        LOG.infof("event=portal_save_requested code=%s", code);
+        return engine.savePortal(body)
+                .invoke(saved -> LOG.infof("event=portal_saved code=%s enabled=%s", code, saved.path("enabled")))
+                .map(saved -> Response.ok(saved).build());
+    }
+
+    /** Deletes a portal; 400 when there is none. The characters already summoned there stay with their players. */
+    @DELETE
+    @Path("/portals/{code}")
+    public Uni<Response> deletePortal(@PathParam("code") String code) {
+        LOG.infof("event=portal_delete_requested code=%s", code);
+        return engine.deletePortal(code).map(deleted -> Response.ok(deleted).build());
+    }
+
     @ServerExceptionMapper
     public Response engineTimeout(Engine.TimeoutException e) {
         LOG.error(e.getMessage());

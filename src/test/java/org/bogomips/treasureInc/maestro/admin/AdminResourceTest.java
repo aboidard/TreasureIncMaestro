@@ -331,6 +331,75 @@ public class AdminResourceTest {
                 .body("message", containsString("not found"));
     }
 
+    @Test
+    void portalsAreSavedThroughTheEngineWithTheirCodeFromThePath() {
+        fakeEngine = engineReplying("savePortal", request -> {
+            JsonNode params = request.at("/payload/params");
+            if (params.path("characters").size() < 2) {
+                return mapper.createObjectNode().put("status", 400)
+                        .put("message", "Bad Request: the rates add up to 50.0 %, not 100 %");
+            }
+            ObjectNode body = mapper.createObjectNode().put("status", 200).put("message", "OK");
+            body.set("payload", params);
+            return body;
+        });
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"name\":\"Portail d'or\",\"cost\":500,\"currency\":\"money\",\"image\":\"https://img/or.png\","
+                        + "\"characters\":[{\"num\":1,\"rate\":50},{\"num\":2,\"rate\":50}]}")
+                .when().put("/portals/or")
+                .then()
+                .statusCode(Response.Status.OK.getStatusCode())
+                .body("code", is("or"))
+                .body("currency", is("money"))
+                .body("characters[1].num", is(2));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"name\":\"X\",\"cost\":1,\"characters\":[{\"num\":1,\"rate\":50}]}")
+                .when().put("/portals/x")
+                .then()
+                .statusCode(Response.Status.BAD_REQUEST.getStatusCode())
+                .body("message", containsString("100 %"));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("[]")
+                .when().put("/portals/x")
+                .then()
+                .statusCode(Response.Status.BAD_REQUEST.getStatusCode())
+                .body("message", containsString("portal is required"));
+        stopFakeEngine();
+
+        fakeEngine = engineReplying("listPortals", request -> {
+            ObjectNode body = mapper.createObjectNode().put("status", 200).put("message", "OK");
+            ObjectNode payload = body.putObject("payload");
+            payload.putArray("portals").addObject().put("code", "masterpack1").put("enabled", true);
+            payload.putArray("characters").addObject().put("num", 1).put("name", "Kentucky Johanes");
+            payload.put("multi", 10);
+            return body;
+        });
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST)
+                .when().get("/portals")
+                .then()
+                .statusCode(Response.Status.OK.getStatusCode())
+                .body("portals[0].code", is("masterpack1"))
+                .body("characters[0].name", is("Kentucky Johanes"))
+                .body("multi", is(10));
+        stopFakeEngine();
+
+        fakeEngine = engineReplying("deletePortal", request -> "or".equals(request.at("/payload/params/code").asText())
+                ? mapper.createObjectNode().put("status", 200).put("message", "OK")
+                        .set("payload", mapper.createObjectNode().put("code", "or"))
+                : mapper.createObjectNode().put("status", 404).put("message", "Portal not found"));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST)
+                .when().delete("/portals/or")
+                .then()
+                .statusCode(Response.Status.OK.getStatusCode())
+                .body("code", is("or"));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST)
+                .when().delete("/portals/nope")
+                .then()
+                .statusCode(Response.Status.BAD_REQUEST.getStatusCode())
+                .body("message", containsString("not found"));
+        given().when().get("/portals").then().statusCode(Response.Status.UNAUTHORIZED.getStatusCode());
+    }
+
     private ObjectNode settingsReply(boolean enabled, boolean active, String reason, String version) {
         ObjectNode body = mapper.createObjectNode().put("status", 200).put("message", "OK");
         ObjectNode payload = body.putObject("payload");
