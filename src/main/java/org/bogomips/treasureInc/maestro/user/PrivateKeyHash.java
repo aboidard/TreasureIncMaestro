@@ -15,7 +15,6 @@ public final class PrivateKeyHash {
 
     public static final String PREFIX = "sha256$";
     private static final int SALT_BYTES = 16;
-    private static final SecureRandom RANDOM = new SecureRandom();
     private static final HexFormat HEX = HexFormat.of();
 
     private PrivateKeyHash() {
@@ -24,7 +23,8 @@ public final class PrivateKeyHash {
     /** A new stored form of {@code privateKey}, with a fresh random salt. */
     public static String hash(String privateKey) {
         byte[] salt = new byte[SALT_BYTES];
-        RANDOM.nextBytes(salt);
+        // drawn at each call, not held in a static field: the native image would freeze a SecureRandom made at build time
+        new SecureRandom().nextBytes(salt);
         try {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             sha.update(salt);
