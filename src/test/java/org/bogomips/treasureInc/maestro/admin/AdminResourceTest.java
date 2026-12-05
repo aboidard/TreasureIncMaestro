@@ -400,6 +400,57 @@ public class AdminResourceTest {
         given().when().get("/portals").then().statusCode(Response.Status.UNAUTHORIZED.getStatusCode());
     }
 
+    @Test
+    void charactersOfTheGameAreListedAndSavedThroughTheEngine() {
+        fakeEngine = engineReplying("listGameCharacters", request -> {
+            ObjectNode body = mapper.createObjectNode().put("status", 200).put("message", "OK");
+            ObjectNode payload = body.putObject("payload");
+            payload.putArray("characters").addObject().put("num", 20).put("name", "Malphas le Cornu")
+                    .putArray("tiers").addObject().put("duplicates", 1).put("statsPercent", 2);
+            payload.putArray("skills").addObject().put("id", "thorns").put("type", "passive");
+            return body;
+        });
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST)
+                .when().get("/characters")
+                .then()
+                .statusCode(Response.Status.OK.getStatusCode())
+                .body("characters[0].name", is("Malphas le Cornu"))
+                .body("characters[0].tiers[0].duplicates", is(1))
+                .body("skills[0].id", is("thorns"));
+        stopFakeEngine();
+
+        fakeEngine = engineReplying("saveGameCharacter", request -> {
+            JsonNode params = request.at("/payload/params");
+            if (params.path("num").asInt() != 20) {
+                return mapper.createObjectNode().put("status", 404).put("message", "Character not found");
+            }
+            ObjectNode body = mapper.createObjectNode().put("status", 200).put("message", "OK");
+            body.set("payload", params);
+            return body;
+        });
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"name\":\"Malphas\",\"rank\":\"SSS\",\"stats\":{\"for\":1,\"con\":1,\"agi\":1,\"luk\":1},"
+                        + "\"tiers\":[{\"duplicates\":2,\"skill\":\"thorns\"}]}")
+                .when().put("/characters/20")
+                .then()
+                .statusCode(Response.Status.OK.getStatusCode())
+                .body("num", is(20))
+                .body("tiers[0].skill", is("thorns"));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"name\":\"X\"}")
+                .when().put("/characters/21")
+                .then()
+                .statusCode(Response.Status.BAD_REQUEST.getStatusCode())
+                .body("message", containsString("not found"));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("[]")
+                .when().put("/characters/20")
+                .then()
+                .statusCode(Response.Status.BAD_REQUEST.getStatusCode())
+                .body("message", containsString("character is required"));
+        given().when().get("/characters").then().statusCode(Response.Status.UNAUTHORIZED.getStatusCode());
+    }
+
     private ObjectNode settingsReply(boolean enabled, boolean active, String reason, String version) {
         ObjectNode body = mapper.createObjectNode().put("status", 200).put("message", "OK");
         ObjectNode payload = body.putObject("payload");

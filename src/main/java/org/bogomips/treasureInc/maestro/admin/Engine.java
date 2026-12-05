@@ -48,6 +48,18 @@ public interface Engine {
     /** Deletes a portal; fails like {@link #sendGift} ({@link RejectedException} when there is none). */
     Uni<com.fasterxml.jackson.databind.JsonNode> deletePortal(String code);
 
+    /**
+     * Every character of the game, read by the engine from the database, with what the administration needs to edit
+     * them: {"characters": [...], "skills": [...], "ranks": [...], "levels"}. Fails like {@link #forceSync}.
+     */
+    Uni<com.fasterxml.jackson.databind.JsonNode> listGameCharacters();
+
+    /**
+     * Replaces a character of the game (the engine checks it and writes it to PostgreSQL); fails like
+     * {@link #sendGift} ({@link RejectedException} when it is wrong or no character has its number).
+     */
+    Uni<com.fasterxml.jackson.databind.JsonNode> saveGameCharacter(com.fasterxml.jackson.databind.JsonNode character);
+
     class TimeoutException extends RuntimeException {
         public TimeoutException(String type, java.time.Duration timeout) {
             super("The engine did not answer \"" + type + "\" within " + timeout.toMillis() + " ms");

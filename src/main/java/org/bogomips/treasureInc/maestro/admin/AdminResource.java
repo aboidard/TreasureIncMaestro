@@ -203,6 +203,41 @@ public class AdminResource {
         return engine.deletePortal(code).map(deleted -> Response.ok(deleted).build());
     }
 
+    /**
+     * Every character of the game, as the engine reads them from the database: {characters: [{num, name, rank (D to
+     * SSS), sprite, stats: {for, con, agi, luk} at level 1 with no duplicate, skills: those it has from the start,
+     * tiers: [{duplicates, statsPercent} or {duplicates, skill}]}], skills: [{id, type}] those a character may have,
+     * ranks: [{rank, pointsPerLevel, tiers: the tiers of the rank by default, skill null where one is to choose}],
+     * levels: {min, max}}.
+     */
+    @GET
+    @Path("/characters")
+    public Uni<JsonNode> gameCharacters() {
+        return engine.listGameCharacters();
+    }
+
+    /**
+     * Replaces the character of this number: {name, rank, sprite, stats: {for, con, agi, luk}, skills: [id], tiers:
+     * [{duplicates, statsPercent} or {duplicates, skill}]}, statsPercent the bonus on all its stats in percent (two
+     * decimals at most, the tiers reached add up). The engine writes it to PostgreSQL at once, then to Redis; every
+     * engine instance knows it within engine.characters.refresh. 400 with what is wrong, or when no character has
+     * this number (the administration adds none).
+     */
+    @PUT
+    @Path("/characters/{num}")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Uni<Response> saveGameCharacter(@PathParam("num") int num, JsonNode character) {
+        if (character == null || !character.isObject()) {
+            return Uni.createFrom().item(error(Response.Status.BAD_REQUEST,
+                    "A character is required: {name, rank, sprite, stats, skills, tiers}"));
+        }
+        ObjectNode body = ((ObjectNode) character.deepCopy()).put("num", num);
+        LOG.infof("event=character_save_requested num=%d", num);
+        return engine.saveGameCharacter(body)
+                .invoke(saved -> LOG.infof("event=character_saved num=%d", num))
+                .map(saved -> Response.ok(saved).build());
+    }
+
     @ServerExceptionMapper
     public Response engineTimeout(Engine.TimeoutException e) {
         LOG.error(e.getMessage());
