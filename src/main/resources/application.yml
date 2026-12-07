@@ -1,7 +1,7 @@
 quarkus:
   application:
     name: maestro
-    version: 1.0.1
+    version: 1.0.2
   native:
     resources:
       includes: ../treasure-inc-conf/server/conf/.maestro.env
