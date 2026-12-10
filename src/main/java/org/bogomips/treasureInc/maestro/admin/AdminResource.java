@@ -92,7 +92,7 @@ public class AdminResource {
     }
 
     /**
-     * Switches the maintenance on or off: {enabled, reason, start, end}. While it is under way the API and the engine
+     * Switches the maintenance on or off: {enabled, reason, reasonEn (optional, English), start, end}. While it is under way the API and the engine
      * refuse the requests of the game (503 with the reason); the administration requests are still served.
      */
     @PUT
@@ -101,7 +101,7 @@ public class AdminResource {
     public Uni<Response> setMaintenance(GameSettings.MaintenanceRequest maintenance) {
         if (maintenance == null || maintenance.enabled() == null) {
             return Uni.createFrom().item(error(Response.Status.BAD_REQUEST,
-                    "A maintenance is required: {enabled, reason, start, end}"));
+                    "A maintenance is required: {enabled, reason, reasonEn, start, end}"));
         }
         LOG.infof("event=maintenance_requested enabled=%s reason=\"%s\" start=%s end=%s", maintenance.enabled(),
                 maintenance.reason(), maintenance.start(), maintenance.end());
@@ -124,7 +124,7 @@ public class AdminResource {
     }
 
     /**
-     * Every event, open or not: {events: [{code, name, description, image, level, biome, floors,
+     * Every event, open or not: {events: [{code, name, nameEn, description, descriptionEn, image, level, biome, floors,
      * rewards: {gems, money, items}, maxPerDay, start, end, enabled, open, sortOrder, updatedAt}]}.
      */
     @GET
@@ -134,7 +134,7 @@ public class AdminResource {
     }
 
     /**
-     * Creates the event of this code, or replaces it: {name, description, image, level (1 easy to 3 hard), biome
+     * Creates the event of this code, or replaces it: {name, nameEn, description, descriptionEn, image, level (1 easy to 3 hard), biome
      * (where its expedition happens, whatever its level: mine by default, garden or lac), floors (1 to 10),
      * rewards: {gems, money, items}, maxPerDay (0: no limit, 1 by default), start, end (ISO-8601, null: not
      * limited), enabled, sortOrder}. Every engine instance knows it within engine.events.refresh. 400 with what is
@@ -162,7 +162,7 @@ public class AdminResource {
     }
 
     /**
-     * Every portal, enabled or not, as the engine reads them from the database: {portals: [{code, name, image, cost,
+     * Every portal, enabled or not, as the engine reads them from the database: {portals: [{code, name, nameEn, image, cost,
      * currency (gems or money), enabled, sortOrder, characters: [{num, rate}], rates: [{rank, percent}], updatedAt}],
      * characters: [every character of the game: {num, name, rank, stats, skills}], rankRates: [{rank, percent}] the
      * usual chance of each rank, multi: the draws of a multiple summon}.
@@ -174,7 +174,7 @@ public class AdminResource {
     }
 
     /**
-     * Creates the portal of this code, or replaces it: {name, image (a sprite of the client or the URL of a picture,
+     * Creates the portal of this code, or replaces it: {name, nameEn, image (a sprite of the client or the URL of a picture,
      * shown instead of the animated rings), cost (price of one draw), currency (gems by default, or money), enabled,
      * sortOrder, characters: [{num, rate}]}, rate the chance of the character in percent (three decimals at most, 100
      * in all). The engine writes it to PostgreSQL at once, then to Redis; every engine instance knows it within
@@ -204,7 +204,7 @@ public class AdminResource {
     }
 
     /**
-     * Every character of the game, as the engine reads them from the database: {characters: [{num, name, rank (D to
+     * Every character of the game, as the engine reads them from the database: {characters: [{num, name, nameEn, rank (D to
      * SSS), sprite, stats: {for, con, agi, luk} at level 1 with no duplicate, skills: those it has from the start,
      * tiers: [{duplicates, statsPercent} or {duplicates, skill}]}], skills: [{id, type}] those a character may have,
      * ranks: [{rank, pointsPerLevel, tiers: the tiers of the rank by default, skill null where one is to choose}],
@@ -217,7 +217,7 @@ public class AdminResource {
     }
 
     /**
-     * Replaces the character of this number: {name, rank, sprite, stats: {for, con, agi, luk}, skills: [id], tiers:
+     * Replaces the character of this number: {name, nameEn, rank, sprite, stats: {for, con, agi, luk}, skills: [id], tiers:
      * [{duplicates, statsPercent} or {duplicates, skill}]}, statsPercent the bonus on all its stats in percent (two
      * decimals at most, the tiers reached add up). The engine writes it to PostgreSQL at once, then to Redis; every
      * engine instance knows it within engine.characters.refresh. 400 with what is wrong, or when no character has

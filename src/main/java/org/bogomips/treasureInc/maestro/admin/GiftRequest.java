@@ -9,12 +9,13 @@ import java.util.List;
  * engine checks the values and answers 400 with what is wrong (see the README).
  *
  * @param title         what the player reads, e.g. "Lancement du jeu : profitez de ces gemmes gratuites !"
+ * @param titleEn       the same in English; null when none
  * @param reward        what the gift gives
  * @param players       who receives it; null for every player
  * @param expiresInDays after how many days the gift can no longer be taken; null when it never expires
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record GiftRequest(String title, Reward reward, Players players, Integer expiresInDays) {
+public record GiftRequest(String title, String titleEn, Reward reward, Players players, Integer expiresInDays) {
 
     /**
      * @param items  how many items are generated when the gift is taken

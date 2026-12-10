@@ -137,14 +137,14 @@ du moteur. Les trois endpoints répondent les réglages :
 
 ```json
 {
-  "maintenance": { "enabled": true, "active": true, "reason": "Mise à jour du serveur", "start": null, "end": "2026-11-22T12:00:00Z" },
+  "maintenance": { "enabled": true, "active": true, "reason": "Mise à jour du serveur", "reasonEn": "Server update", "start": null, "end": "2026-11-22T12:00:00Z" },
   "minClientVersion": "0.22",
   "updatedAt": "2026-11-22T10:00:00Z"
 }
 ```
 
-- `PUT /admin/settings/maintenance` `{enabled, reason, start, end}` : `reason` (500 caractères au plus) est obligatoire
-  pour activer ; `start` et `end` (ISO-8601) sont optionnels. Activée, la maintenance s'applique de `start` (tout de
+- `PUT /admin/settings/maintenance` `{enabled, reason, reasonEn, start, end}` : `reason` (500 caractères au plus) est obligatoire
+  pour activer ; `reasonEn` (sa traduction anglaise, 500 caractères au plus) est facultative : vide, le client affiche `reason` ; `start` et `end` (ISO-8601) sont optionnels. Activée, la maintenance s'applique de `start` (tout de
   suite sans lui) à `end` (jusqu'à ce qu'on la coupe sans lui) : `active` dit si elle est en cours. Pendant ce temps
   l'API et le moteur refusent les requêtes du jeu (`503` avec la raison) ; l'administration reste servie.
 - `PUT /admin/settings/min-client-version` `{version}` : la plus ancienne version du client Unity

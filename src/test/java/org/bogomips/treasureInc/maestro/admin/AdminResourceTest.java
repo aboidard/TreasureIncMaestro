@@ -230,17 +230,19 @@ public class AdminResourceTest {
         given()
                 .header(API_KEY_TEST_HEADER, API_KEY_TEST)
                 .contentType("application/json")
-                .body("{\"enabled\":true,\"reason\":\"Mise à jour\",\"start\":null,\"end\":\"2026-11-22T12:00:00Z\"}")
+                .body("{\"enabled\":true,\"reason\":\"Mise à jour\",\"reasonEn\":\"Update\",\"start\":null,\"end\":\"2026-11-22T12:00:00Z\"}")
                 .when().put("/settings/maintenance")
                 .then()
                 .statusCode(Response.Status.OK.getStatusCode())
                 .body("maintenance.enabled", is(true))
                 .body("maintenance.active", is(true))
                 .body("maintenance.reason", is("Mise à jour"))
+                .body("maintenance.reasonEn", is("Update"))
                 .body("minClientVersion", is("0.22"));
 
         org.junit.jupiter.api.Assertions.assertEquals(true, received.get().get("enabled").asBoolean());
         org.junit.jupiter.api.Assertions.assertEquals("2026-11-22T12:00:00Z", received.get().get("end").asText());
+        org.junit.jupiter.api.Assertions.assertEquals("Update", received.get().get("reasonEn").asText());
 
         given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json").body("{}")
                 .when().put("/settings/maintenance")
@@ -455,6 +457,7 @@ public class AdminResourceTest {
         ObjectNode body = mapper.createObjectNode().put("status", 200).put("message", "OK");
         ObjectNode payload = body.putObject("payload");
         payload.putObject("maintenance").put("enabled", enabled).put("active", active).put("reason", reason)
+                .put("reasonEn", reason == null ? null : "Update")
                 .putNull("start").put("end", enabled ? "2026-11-22T12:00:00Z" : null);
         payload.put("minClientVersion", version).put("updatedAt", "2026-11-22T10:00:00Z");
         return body;

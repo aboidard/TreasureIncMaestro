@@ -144,7 +144,7 @@ class RedisEngine implements Engine {
         JsonNode body = reply.path("payload");
         JsonNode m = body.path("maintenance");
         return new GameSettings(new GameSettings.Maintenance(m.path("enabled").asBoolean(), m.path("active").asBoolean(),
-                text(m, "reason"), text(m, "start"), text(m, "end")),
+                text(m, "reason"), text(m, "reasonEn"), text(m, "start"), text(m, "end")),
                 body.path("minClientVersion").asText("0"), text(body, "updatedAt"));
     }
 
