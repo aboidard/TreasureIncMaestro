@@ -17,15 +17,16 @@ public record GameSettings(Maintenance maintenance, String minClientVersion, Str
      *                null)
      * @param active  under way now
      * @param reason  what the players read
+     * @param reasonEn the same in English; null when none (the client then shows the French reason)
      * @param start   ISO-8601, null when not planned
      * @param end     ISO-8601, null when not planned
      */
-    @JsonPropertyOrder({"enabled", "active", "reason", "start", "end"})
-    public record Maintenance(boolean enabled, boolean active, String reason, String start, String end) {
+    @JsonPropertyOrder({"enabled", "active", "reason", "reasonEn", "start", "end"})
+    public record Maintenance(boolean enabled, boolean active, String reason, String reasonEn, String start, String end) {
     }
 
     /** Body of {@code PUT /admin/settings/maintenance}: the engine checks it (400 with what is wrong). */
-    public record MaintenanceRequest(Boolean enabled, String reason, String start, String end) {
+    public record MaintenanceRequest(Boolean enabled, String reason, String reasonEn, String start, String end) {
     }
 
     /** Body of {@code PUT /admin/settings/min-client-version}, e.g. {"version": "0.22"}. */
