@@ -158,11 +158,16 @@ Erreurs : `400` `{"message": …}` si le moteur refuse la valeur, `504` sans ré
 Les évènements (expéditions limitées dans le temps ou spéciales) sont gardés par le moteur (table `game_events`,
 recopiée dans Redis) : Maestro les lit et les change par les requêtes `listEvents`, `saveEvent` et `deleteEvent`.
 
-- `GET /admin/events` : `{events: [{code, name, description, image, level, biome, floors, rewards: {gems, money, items},
-  maxPerDay, start, end, enabled, open, sortOrder, updatedAt}]}`, ouverts ou non.
+- `GET /admin/events` : `{events: [{code, name, description, image, level, biome, floors, kind, partySize, boss,
+  rewards: {gems, money, items, minRarity}, maxPerDay, start, end, enabled, open, sortOrder, updatedAt}]}`, ouverts ou
+  non.
 - `PUT /admin/events/{code}` `{name, description, image, level (1 à 3), biome (mine, garden ou lac), floors (1 à 10),
-  rewards: {gems, money, items (0 à 15)}, maxPerDay (0 : sans limite), start, end (ISO-8601 ou null), enabled,
-  sortOrder}` : crée ou remplace l'évènement.
+  kind (expedition par défaut, ou raid), partySize (raid : 1 à 6, 3 par défaut), boss (raid : fulbubulg par défaut),
+  rewards: {gems, money, items (0 à 15), minRarity (null, ou common, uncommon, rare, epic, legendary)},
+  maxPerDay (0 : sans limite), start, end (ISO-8601 ou null), enabled, sortOrder}` : crée ou remplace l'évènement.
+  Un **raid** (1.5.0) envoie un groupe de `partySize` personnages différents combattre un boss en un seul combat :
+  il n'a qu'un étage (`floors` est ignoré). `minRarity` ajoute au coffre un objet d'au moins cette rareté quand le
+  bout est atteint (boss vaincu, ou dernier étage d'une expédition), en plus des `items` tirés normalement.
 - `DELETE /admin/events/{code}` : les expéditions déjà envoyées reviennent quand même.
 
 ### `GET /admin/portals`, `PUT /admin/portals/{code}`, `DELETE /admin/portals/{code}` — portails d'invocation

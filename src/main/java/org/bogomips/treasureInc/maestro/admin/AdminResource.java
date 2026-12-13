@@ -125,7 +125,8 @@ public class AdminResource {
 
     /**
      * Every event, open or not: {events: [{code, name, nameEn, description, descriptionEn, image, level, biome, floors,
-     * rewards: {gems, money, items}, maxPerDay, start, end, enabled, open, sortOrder, updatedAt}]}.
+     * kind, partySize, boss, rewards: {gems, money, items, minRarity}, maxPerDay, start, end, enabled, open, sortOrder,
+     * updatedAt}]}.
      */
     @GET
     @Path("/events")
@@ -136,9 +137,11 @@ public class AdminResource {
     /**
      * Creates the event of this code, or replaces it: {name, nameEn, description, descriptionEn, image, level (1 easy to 3 hard), biome
      * (where its expedition happens, whatever its level: mine by default, garden or lac), floors (1 to 10),
-     * rewards: {gems, money, items}, maxPerDay (0: no limit, 1 by default), start, end (ISO-8601, null: not
-     * limited), enabled, sortOrder}. Every engine instance knows it within engine.events.refresh. 400 with what is
-     * wrong.
+     * kind (expedition by default, or raid: a party of partySize different characters, 3 by default, fights the boss,
+     * fulbubulg by default, in one fight), rewards: {gems, money, items, minRarity (the chest also holds one item of at
+     * least this rarity when the end is reached; null: none)}, maxPerDay (0: no limit, 1 by default), start, end
+     * (ISO-8601, null: not limited), enabled, sortOrder}. The engine checks the values. Every engine instance knows it
+     * within engine.events.refresh. 400 with what is wrong.
      */
     @PUT
     @Path("/events/{code}")
