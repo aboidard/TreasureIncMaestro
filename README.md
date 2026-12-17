@@ -189,6 +189,27 @@ synchronisation, puis dans Redis ; chaque instance du moteur la connaît dans `e
 Erreurs (évènements et portails) : `400` `{"message": …}` avec la raison donnée par le moteur (ou quand il n'y a rien à
 supprimer), `504` sans réponse dans `maestro.engine.settings-timeout`, `502` s'il répond par une erreur.
 
+### `GET /admin/config/export`, `POST /admin/config/preview`, `POST /admin/config/import` — copier la configuration d'un environnement à l'autre
+
+Pour recopier la configuration de la production en local ou en DEV, ou appliquer en production des changements
+préparés en DEV. La configuration comprend ce que l'administration modifie : **personnages**, **portails** et
+**évènements**. La maintenance et la version minimale du client restent propres à chaque environnement.
+Tout passe par le moteur, comme les écrans d'administration (`list*`, `save*`, `delete*`).
+
+- `GET /admin/config/export` : le fichier, `{format: "treasure-inc-config", formatVersion: 1, exportedAt, environment,
+  maestroVersion, characters: [...], portals: [...], events: [...]}`, chaque élément tel que le moteur le liste, sans ce
+  qu'il calcule (`open`, `rates`, `updatedAt`). `environment` vient de `maestro.environment`.
+- `POST /admin/config/preview` (corps : le fichier) ne modifie rien : pour chaque élément, `{key, name, status, changes:
+  [{field, current, imported}]}`, `status` valant `new`, `changed`, `same`, `missing` (ici mais pas dans le fichier) ou
+  `unknown` (personnage absent ici : l'administration n'en ajoute pas), plus un `summary` et le mot de `confirmation`.
+- `POST /admin/config/import` `{config, characters: [num], portals: [code], events: [code], deletePortals: [code],
+  deleteEvents: [code], confirmation: "IMPORTER"}` : n'applique que les éléments choisis, dans cet ordre : personnages,
+  portails, évènements, puis suppressions. Ce qui n'est pas choisi n'est pas touché. Un élément refusé par le moteur
+  n'arrête pas les autres : `200` `{applied, failed, results: [{section, key, action, ok, message}]}`.
+
+Erreurs : `400` quand le fichier n'est pas un export, que la sélection cite un élément absent du fichier (ou supprime un
+élément présent dans le fichier) ou que la confirmation n'est pas `IMPORTER`.
+
 ### `GET /admin/status` — résumé de production
 
 Réponse `200` (contrat figé, utilisé par la page d'administration du site web) :
@@ -246,6 +267,7 @@ Une jauge est lue de façon synchrone : elle ne doit pas interroger Redis ou Pos
 | `maestro.status.connected-window` | `5m` | Fenêtre d'activité d'un joueur « connecté ». |
 | `maestro.status.zone` | `Europe/Paris` | Fuseau du « aujourd'hui » de `newUsersToday`. |
 | `maestro.metrics.refresh` | `60s` | Rafraîchissement des jauges Prometheus. |
+| `maestro.environment` | `local` | Nom de l'environnement (variable `MAESTRO_ENVIRONMENT`), écrit dans les exports de configuration et affiché à l'import. |
 
 ### Exemples
 

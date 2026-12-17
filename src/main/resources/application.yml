@@ -35,6 +35,8 @@ quarkus:
 maestro:
   apikey:
   adminEmail:
+  # the name of this environment (local, DEV, PROD), written in the configuration exports and shown on import
+  environment: ${MAESTRO_ENVIRONMENT:local}
   engine:
     # the Redis pub/sub channels of the engine (engine.channels in its application.yml)
     channels:
