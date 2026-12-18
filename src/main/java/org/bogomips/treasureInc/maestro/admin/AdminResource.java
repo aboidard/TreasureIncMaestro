@@ -29,11 +29,13 @@ public class AdminResource {
     private final StatusService status;
     private final Engine engine;
     private final SmallRyeHealthReporter health;
+    private final ConfigTransfer config;
 
-    public AdminResource(StatusService status, Engine engine, SmallRyeHealthReporter health) {
+    public AdminResource(StatusService status, Engine engine, SmallRyeHealthReporter health, ConfigTransfer config) {
         this.status = status;
         this.engine = engine;
         this.health = health;
+        this.config = config;
     }
 
     /**
@@ -239,6 +241,47 @@ public class AdminResource {
         return engine.saveGameCharacter(body)
                 .invoke(saved -> LOG.infof("event=character_saved num=%d", num))
                 .map(saved -> Response.ok(saved).build());
+    }
+
+    /**
+     * The configuration the administration edits (events, portals, characters of the game), as a file to import in
+     * another environment: see {@link ConfigTransfer#export}.
+     */
+    @GET
+    @Path("/config/export")
+    public Uni<Response> exportConfig() {
+        LOG.info("event=config_export_requested");
+        return config.export().map(file -> Response.ok(file)
+                .header("Content-Disposition", "attachment; filename=\"treasure-inc-config-"
+                        + file.path("environment").asText("unknown").replaceAll("[^A-Za-z0-9_-]", "") + "-"
+                        + file.path("exportedAt").asText().replace(':', '-') + ".json\"")
+                .build());
+    }
+
+    /** What importing this file would change here, without changing anything: see {@link ConfigTransfer#preview}. */
+    @POST
+    @Path("/config/preview")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Uni<ObjectNode> previewConfig(JsonNode file) {
+        return Uni.createFrom().deferred(() -> config.preview(file));
+    }
+
+    /**
+     * Applies the chosen items of a file: {config, events, portals, characters, deleteEvents, deletePortals,
+     * confirmation: "IMPORTER"}; see {@link ConfigTransfer#apply}. 400 when the file, the selection or the confirmation
+     * is wrong; 200 with the result of each item otherwise, even when the engine refused some.
+     */
+    @POST
+    @Path("/config/import")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Uni<ObjectNode> importConfig(JsonNode request) {
+        return Uni.createFrom().deferred(() -> config.apply(request));
+    }
+
+    @ServerExceptionMapper
+    public Response invalidConfig(ConfigTransfer.InvalidFileException e) {
+        LOG.warnf("event=config_file_rejected reason=%s", e.getMessage());
+        return error(Response.Status.BAD_REQUEST, e.getMessage());
     }
 
     @ServerExceptionMapper

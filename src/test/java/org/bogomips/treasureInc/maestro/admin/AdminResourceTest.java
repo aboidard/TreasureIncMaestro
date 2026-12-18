@@ -281,6 +281,24 @@ public class AdminResourceTest {
     }
 
     @Test
+    void configImportChecksTheFileAndTheConfirmation() {
+        given().contentType("application/json").body("{}").when().post("/config/preview")
+                .then().statusCode(Response.Status.UNAUTHORIZED.getStatusCode());
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"format\":\"autre\"}")
+                .when().post("/config/preview")
+                .then()
+                .statusCode(Response.Status.BAD_REQUEST.getStatusCode())
+                .body("message", containsString("treasure-inc-config"));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"config\":{\"format\":\"treasure-inc-config\",\"formatVersion\":1},\"confirmation\":\"oui\"}")
+                .when().post("/config/import")
+                .then()
+                .statusCode(Response.Status.BAD_REQUEST.getStatusCode())
+                .body("message", containsString("IMPORTER"));
+    }
+
+    @Test
     void eventsAreSavedThroughTheEngineWithTheirCodeFromThePath() {
         fakeEngine = engineReplying("saveEvent", request -> {
             JsonNode params = request.at("/payload/params");
