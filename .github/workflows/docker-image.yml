@@ -1,5 +1,5 @@
 
-name: Maestro Docker native Image
+name: Maestro Docker Image
 
 on: workflow_dispatch
 
