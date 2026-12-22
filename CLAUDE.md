@@ -8,7 +8,7 @@ Son interface web est la page `/admin` de TreasureIncWeb.
 - `src/main/java/org/bogomips/treasureInc/maestro/` : `admin` (sync, cadeaux, réglages, évènements, portails,
   status), `user`, `reporting` (rapport hebdo par e-mail), `metrics`, `health`, `security` (`ApiFilter`).
 - `src/main/resources/application.yml` : configuration.
-- `src/main/docker/Dockerfile` : image (construite par les skills `deploy-local` / `deliver-prod`).
+- `src/main/docker/Dockerfile` : image (construite en local par le skill `deploy-local`).
 - `README.md` : référence des endpoints. Requêtes Bruno : `treasure-inc-conf/rest/T_INC/maestro`.
 
 ## Commandes
