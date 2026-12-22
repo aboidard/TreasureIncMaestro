@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -25,6 +26,7 @@ public class StatusService {
     private static final Logger LOG = Logger.getLogger(StatusService.class);
 
     public static final String TOTAL_USERS = "totalUsers";
+    public static final String CONNECTED_TODAY = "connectedToday";
     public static final String NEW_USERS_TODAY = "newUsersToday";
     public static final String OLDEST_PENDING_SYNC = "oldestPendingSync";
 
@@ -53,17 +55,21 @@ public class StatusService {
         Instant now = clock.instant();
         Instant startOfDay = now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant();
         return Uni.combine().all().unis(
-                        orNull(gameState.sessions(now, connectedWindow), "sessions"),
+                        orNull(gameState.sessions(now, connectedWindow, startOfDay), "sessions")
+                                .flatMap(sessions -> playerCounts(startOfDay, sessions)
+                                        .map(counts -> new Sources(sessions, counts))),
                         orNull(gameState.usedMemoryMb(), "redis_memory"),
-                        orNull(gameState.requestsPerMinute(now), "requests_per_minute"),
-                        orNull(players.counts(startOfDay), "player_counts"))
+                        orNull(gameState.requestsPerMinute(now), "requests_per_minute"))
                 .asTuple()
                 .map(t -> {
-                    SessionSummary sessions = t.getItem1();
-                    Players.Counts counts = t.getItem4();
+                    SessionSummary sessions = t.getItem1().sessions();
+                    Players.Counts counts = t.getItem1().counts();
                     Map<String, Extra> extra = new LinkedHashMap<>();
                     extra.put(TOTAL_USERS, new Extra("Joueurs inscrits",
                             get(counts, Players.Counts::total), "joueurs"));
+                    // without the sessions the count would miss players: unknown rather than too low
+                    extra.put(CONNECTED_TODAY, new Extra("Joueurs connectés aujourd'hui",
+                            sessions == null ? null : get(counts, Players.Counts::connectedToday), "joueurs"));
                     extra.put(NEW_USERS_TODAY, new Extra("Nouveaux inscrits aujourd'hui",
                             get(counts, Players.Counts::createdToday), "joueurs"));
                     extra.put(OLDEST_PENDING_SYNC, new Extra("Plus ancienne donnée non synchronisée",
@@ -75,6 +81,14 @@ public class StatusService {
                             t.getItem3(),
                             extra);
                 });
+    }
+
+    private record Sources(SessionSummary sessions, Players.Counts counts) {
+    }
+
+    /** The database is read after the sessions, whose active players complete its last logins. */
+    private Uni<Players.Counts> playerCounts(Instant startOfDay, SessionSummary sessions) {
+        return orNull(players.counts(startOfDay, sessions == null ? Set.of() : sessions.activeToday()), "player_counts");
     }
 
     private static <T> Uni<T> orNull(Uni<T> source, String what) {
@@ -92,7 +106,7 @@ public class StatusService {
 
     /** The engine's state in Redis. */
     public interface GameState {
-        Uni<SessionSummary> sessions(Instant now, Duration connectedWindow);
+        Uni<SessionSummary> sessions(Instant now, Duration connectedWindow, Instant startOfDay);
 
         /** used_memory of INFO memory, in MB. */
         Uni<Double> usedMemoryMb();
@@ -103,10 +117,13 @@ public class StatusService {
 
     /** The players in PostgreSQL. */
     public interface Players {
-        record Counts(long total, long createdToday) {
+        record Counts(long total, long createdToday, long connectedToday) {
         }
 
-        /** How many players there are, and how many registered since {@code startOfDay}. */
-        Uni<Counts> counts(Instant startOfDay);
+        /**
+         * How many players there are, how many registered since {@code startOfDay}, and how many logged in since
+         * then or are among {@code activeToday} (public keys), each counted once.
+         */
+        Uni<Counts> counts(Instant startOfDay, Set<String> activeToday);
     }
 }

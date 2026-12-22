@@ -26,6 +26,7 @@ public class MetricsTest {
         asserter.execute(() -> {
             for (String name : new String[]{"maestro.users.total", "maestro.users.connected", "maestro.users.desynced",
                     "maestro.redis.memory.mb", "maestro.engine.requests.per.minute", "maestro.users.new.today",
+                    "maestro.users.connected.today",
                     "maestro.sync.oldest.pending.seconds"}) {
                 assertFalse(Double.isNaN(registry.get(name).gauge().value()), name);
             }

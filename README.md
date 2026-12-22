@@ -223,6 +223,7 @@ Réponse `200` (contrat figé, utilisé par la page d'administration du site web
   "requestsPerMinute": 240.0,
   "extra": {
     "totalUsers":        { "label": "Joueurs inscrits",                      "value": 1532, "unit": "joueurs" },
+    "connectedToday":    { "label": "Joueurs connectés aujourd'hui",         "value": 84,   "unit": "joueurs" },
     "newUsersToday":     { "label": "Nouveaux inscrits aujourd'hui",         "value": 17,   "unit": "joueurs" },
     "oldestPendingSync": { "label": "Plus ancienne donnée non synchronisée", "value": 95,   "unit": "s" }
   }
@@ -239,20 +240,21 @@ Toutes les clés sont toujours présentes : une valeur qui ne peut pas être cal
 | `redisMemoryMb` | `used_memory` de `INFO memory`, en Mo (1 Mo = 1 048 576 octets), arrondi à 2 décimales. |
 | `requestsPerMinute` | Requêtes reçues par le **moteur** (toutes instances) sur la dernière minute complète : somme des 6 tranches de 10 s qui précèdent la tranche en cours (donc avec au plus 10 s de retard). C'est la charge du moteur et non celle de Maestro : toute action d'un joueur passe par l'API puis par le moteur, alors que Maestro ne reçoit que les appels d'administration. Les `healthcheck` de l'API comptent aussi. Vaut `0` si le moteur ne publie pas encore ce compteur (version antérieure). |
 
-Les trois métriques de `extra` :
+Les quatre métriques de `extra` :
 
 | Clé | Libellé | Définition | Pourquoi |
 |---|---|---|---|
 | `totalUsers` | Joueurs inscrits | `count(*)` de la table `users`. | La taille de la base de joueurs, le repère de tous les autres chiffres. |
+| `connectedToday` | Joueurs connectés aujourd'hui | Joueurs distincts dont la dernière connexion (`lastlogin`) date d'aujourd'hui (minuit dans le fuseau `maestro.status.zone`), **ou** dont la session Redis a une action aujourd'hui. `null` si Redis ou PostgreSQL est injoignable. | L'audience du jour. Les sessions Redis complètent `lastlogin`, que le moteur n'écrit que lorsqu'il recharge la session depuis la base. Limite : un joueur connecté avant minuit qui joue encore après n'est compté que tant que sa session est dans Redis (1 h après sa dernière action). |
 | `newUsersToday` | Nouveaux inscrits aujourd'hui | Joueurs dont `createdat` est postérieur à minuit dans le fuseau `maestro.status.zone` (Europe/Paris par défaut, comme les quêtes du moteur). | La création d'un compte est écrite tout de suite en base : chiffre exact, qui montre l'acquisition du jour. |
 | `oldestPendingSync` | Plus ancienne donnée non synchronisée | Parmi les sessions `dirty`, l'âge (en s) de la plus ancienne dernière écriture en base (`now - lastSync`) ; `0` si rien n'est en attente. C'est un majorant de l'ancienneté des données qui seraient perdues si Redis tombait. | L'alerte de prod la plus utile sur ce cache : en temps normal elle reste sous ~3 min 30 (délai `max-age` + intervalle du job). Au-delà, la synchronisation du moteur est en panne ou en retard. |
 
-Écartées : les joueurs actifs sur 24 h (`lastLogin` n'est mis à jour en base qu'à la connexion qui recharge la session, le chiffre serait faux pour les joueurs restés en cache), la latence ou le taux d'erreurs (le moteur ne les publie pas encore), l'uptime (déjà dans `/q/health` et Kubernetes).
+Écartées : la latence ou le taux d'erreurs (le moteur ne les publie pas encore), l'uptime (déjà dans `/q/health` et Kubernetes).
 
 ### Métriques Prometheus
 
 Les mêmes valeurs sont publiées sous forme de jauges sur `/q/metrics` (`maestro_users_connected`, `maestro_users_desynced`, `maestro_redis_memory_mb`,
-`maestro_engine_requests_per_minute`, `maestro_users_total`, `maestro_users_new_today`, `maestro_sync_oldest_pending_seconds`).
+`maestro_engine_requests_per_minute`, `maestro_users_total`, `maestro_users_connected_today`, `maestro_users_new_today`, `maestro_sync_oldest_pending_seconds`).
 Une jauge est lue de façon synchrone : elle ne doit pas interroger Redis ou PostgreSQL (clients réactifs). Elle lit donc le dernier résumé, recalculé toutes les `maestro.metrics.refresh` (60 s par défaut) ; une valeur inconnue vaut `NaN`.
 
 ### Configuration
@@ -265,7 +267,7 @@ Une jauge est lue de façon synchrone : elle ne doit pas interroger Redis ou Pos
 | `maestro.engine.gift-timeout` | `30s` | Attente maximale de la réponse à `POST /admin/gifts`. |
 | `maestro.engine.settings-timeout` | `10s` | Attente maximale des réponses de `/admin/settings`. |
 | `maestro.status.connected-window` | `5m` | Fenêtre d'activité d'un joueur « connecté ». |
-| `maestro.status.zone` | `Europe/Paris` | Fuseau du « aujourd'hui » de `newUsersToday`. |
+| `maestro.status.zone` | `Europe/Paris` | Fuseau du « aujourd'hui » de `connectedToday` et `newUsersToday`. |
 | `maestro.metrics.refresh` | `60s` | Rafraîchissement des jauges Prometheus. |
 | `maestro.environment` | `local` | Nom de l'environnement (variable `MAESTRO_ENVIRONMENT`), écrit dans les exports de configuration et affiché à l'import. |
 

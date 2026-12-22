@@ -7,6 +7,9 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -14,6 +17,14 @@ class SessionSummaryTest {
 
     private static final Instant NOW = Instant.parse("2026-11-20T10:00:00Z");
     private static final Duration WINDOW = Duration.ofMinutes(5);
+    private static final Instant START_OF_DAY = NOW.minus(Duration.ofMinutes(45));
+
+    /** The sessions under the public keys "0", "1"... */
+    private static SessionSummary summary(List<Session> sessions) {
+        Map<String, Session> byKey = new TreeMap<>();
+        sessions.forEach(s -> byKey.put(String.valueOf(byKey.size()), s));
+        return SessionSummary.of(byKey, NOW, WINDOW, START_OF_DAY);
+    }
 
     @Test
     void readsTheEngineSession() throws Exception {
@@ -49,23 +60,31 @@ class SessionSummaryTest {
                 // exactly at the edge of the window: not connected
                 new Session(NOW.minus(WINDOW), NOW.minus(WINDOW), false));
 
-        SessionSummary summary = SessionSummary.of(sessions, NOW, WINDOW);
+        SessionSummary summary = summary(sessions);
 
         assertEquals(2, summary.connected());
         assertEquals(2, summary.desynced());
         assertEquals(40 * 60, summary.oldestPendingSyncSeconds());
+        assertEquals(Set.of("0", "1", "2", "4"), summary.activeToday(), "\"3\" was last active the day before");
+    }
+
+    @Test
+    void theDayStartsAtMidnightIncluded() {
+        SessionSummary summary = summary(List.of(new Session(START_OF_DAY, NOW, false),
+                new Session(START_OF_DAY.minusMillis(1), NOW, false), new Session(null, NOW, false)));
+        assertEquals(Set.of("0"), summary.activeToday());
     }
 
     @Test
     void nothingPendingMeansZero() {
-        SessionSummary summary = SessionSummary.of(List.of(new Session(NOW, NOW, false)), NOW, WINDOW);
-        assertEquals(new SessionSummary(1, 0, 0), summary);
-        assertEquals(new SessionSummary(0, 0, 0), SessionSummary.of(List.of(), NOW, WINDOW));
+        SessionSummary summary = summary(List.of(new Session(NOW, NOW, false)));
+        assertEquals(new SessionSummary(1, 0, 0, Set.of("0")), summary);
+        assertEquals(new SessionSummary(0, 0, 0, Set.of()), summary(List.of()));
     }
 
     @Test
     void aPendingSessionWithoutLastSyncFallsBackToItsLastAction() {
-        SessionSummary summary = SessionSummary.of(List.of(new Session(NOW.minusSeconds(600), null, true)), NOW, WINDOW);
+        SessionSummary summary = summary(List.of(new Session(NOW.minusSeconds(600), null, true)));
         assertEquals(600, summary.oldestPendingSyncSeconds());
     }
 }

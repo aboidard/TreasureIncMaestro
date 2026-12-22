@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
-import java.util.Collection;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * What the sessions the engine keeps in Redis ({@code treasure_inc.users.logged}) tell about the players.
@@ -14,8 +16,9 @@ import java.util.Collection;
  * @param desynced            sessions flagged dirty: changes in Redis not yet written to PostgreSQL
  * @param oldestPendingSyncSeconds among the desynced sessions, the age of the oldest last write to the database
  *                            (0 when nothing is pending): an upper bound of how old the unsaved data can be
+ * @param activeToday         public keys of the sessions with an action since the start of the day
  */
-public record SessionSummary(long connected, long desynced, long oldestPendingSyncSeconds) {
+public record SessionSummary(long connected, long desynced, long oldestPendingSyncSeconds, Set<String> activeToday) {
 
     /**
      * The fields of a cached session (UserService.CachedSession in the engine) that matter here.
@@ -40,14 +43,21 @@ public record SessionSummary(long connected, long desynced, long oldestPendingSy
         }
     }
 
-    public static SessionSummary of(Collection<Session> sessions, Instant now, Duration connectedWindow) {
+    /** {@code sessions}: public key -> session. */
+    public static SessionSummary of(Map<String, Session> sessions, Instant now, Duration connectedWindow,
+                                    Instant startOfDay) {
         Instant connectedSince = now.minus(connectedWindow);
         long connected = 0;
         long desynced = 0;
         long oldest = 0;
-        for (Session s : sessions) {
+        Set<String> activeToday = new HashSet<>();
+        for (Map.Entry<String, Session> e : sessions.entrySet()) {
+            Session s = e.getValue();
             if (s.lastAction() != null && s.lastAction().isAfter(connectedSince)) {
                 connected++;
+            }
+            if (s.lastAction() != null && !s.lastAction().isBefore(startOfDay)) {
+                activeToday.add(e.getKey());
             }
             if (s.dirty()) {
                 desynced++;
@@ -58,6 +68,6 @@ public record SessionSummary(long connected, long desynced, long oldestPendingSy
                 }
             }
         }
-        return new SessionSummary(connected, desynced, oldest);
+        return new SessionSummary(connected, desynced, oldest, Set.copyOf(activeToday));
     }
 }

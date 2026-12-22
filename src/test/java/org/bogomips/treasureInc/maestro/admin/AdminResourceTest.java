@@ -91,6 +91,9 @@ public class AdminResourceTest {
                 session(now.minus(Duration.ofMinutes(30)), now.minus(Duration.ofMinutes(40)), true));
         sessions.hset(RedisGameState.SESSIONS_KEY, "00000000004",
                 session(now.minus(Duration.ofMinutes(50)), now.minus(Duration.ofMinutes(50)), false));
+        // TESTADMIN1 logged in today and still has a session: counted once. TESTADMIN3 logged in 3 days ago but is playing.
+        sessions.hset(RedisGameState.SESSIONS_KEY, "TESTADMIN1", session(now, now, false));
+        sessions.hset(RedisGameState.SESSIONS_KEY, "TESTADMIN3", session(now, now, false));
         // the two latest complete buckets: still in the last minute if a bucket ends during the test
         String[] buckets = RedisGameState.lastMinuteBuckets(now);
         redis.value(String.class, Long.class).set(buckets[4], 30L);
@@ -102,13 +105,14 @@ public class AdminResourceTest {
                     .then()
                     .statusCode(Response.Status.OK.getStatusCode())
                     .body("generatedAt", notNullValue())
-                    .body("connectedUsers", is(2))
+                    .body("connectedUsers", is(4))
                     .body("desyncedUsers", is(2))
                     .body("redisMemoryMb", greaterThan(0f))
                     .body("requestsPerMinute", is(42.0f))
-                    .body("extra.keySet()", containsInAnyOrder("totalUsers", "newUsersToday", "oldestPendingSync"))
+                    .body("extra.keySet()", containsInAnyOrder("totalUsers", "connectedToday", "newUsersToday", "oldestPendingSync"))
                     .body("extra.totalUsers.label", not(emptyOrNullString()))
                     .body("extra.totalUsers.value", is(3))
+                    .body("extra.connectedToday.value", is(3))
                     .body("extra.newUsersToday.value", is(2))
                     .body("extra.oldestPendingSync.value", allOf(greaterThanOrEqualTo(2400), lessThan(2460)))
                     .body("extra.oldestPendingSync.unit", is("s"));

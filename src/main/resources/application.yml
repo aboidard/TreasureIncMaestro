@@ -51,7 +51,7 @@ maestro:
   status:
     # a player is connected when its engine session had an action within this window
     connected-window: 5m
-    # the time zone whose midnight starts the day of "newUsersToday"
+    # the time zone whose midnight starts the day of "connectedToday" and "newUsersToday"
     zone: Europe/Paris
   metrics:
     # how often the Prometheus gauges (/q/metrics) are refreshed from GET /admin/status

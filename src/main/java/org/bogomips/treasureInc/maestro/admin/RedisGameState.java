@@ -50,7 +50,7 @@ class RedisGameState implements StatusService.GameState {
 
     /** Walks the hash incrementally (HSCAN); a field returned twice by the scan is only counted once. */
     @Override
-    public Uni<SessionSummary> sessions(Instant now, Duration connectedWindow) {
+    public Uni<SessionSummary> sessions(Instant now, Duration connectedWindow, Instant startOfDay) {
         return hash.hscan(SESSIONS_KEY, new ScanArgs().count(SCAN_BATCH)).toMulti()
                 .collect().in(() -> new HashMap<String, Session>(), (sessions, e) -> {
                     Session s = read(e.getKey(), e.getValue());
@@ -58,7 +58,7 @@ class RedisGameState implements StatusService.GameState {
                         sessions.put(e.getKey(), s);
                     }
                 })
-                .map(sessions -> SessionSummary.of(sessions.values(), now, connectedWindow));
+                .map(sessions -> SessionSummary.of(sessions, now, connectedWindow, startOfDay));
     }
 
     @Override

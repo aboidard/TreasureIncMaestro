@@ -38,6 +38,8 @@ public class Metrics {
         gauge(registry, "maestro.redis.memory.mb", "Memory used by Redis, in MB", StatusReport::redisMemoryMb);
         gauge(registry, "maestro.engine.requests.per.minute", "Requests received by the engine over the last minute", StatusReport::requestsPerMinute);
         gauge(registry, "maestro.users.total", "Registered players", r -> extra(r, StatusService.TOTAL_USERS));
+        gauge(registry, "maestro.users.connected.today", "Players connected since the start of the day",
+                r -> extra(r, StatusService.CONNECTED_TODAY));
         gauge(registry, "maestro.users.new.today", "Players registered today", r -> extra(r, StatusService.NEW_USERS_TODAY));
         gauge(registry, "maestro.sync.oldest.pending.seconds", "Age of the oldest data not yet written to PostgreSQL",
                 r -> extra(r, StatusService.OLDEST_PENDING_SYNC));
