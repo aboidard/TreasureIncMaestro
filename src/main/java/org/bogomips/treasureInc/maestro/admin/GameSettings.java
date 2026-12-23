@@ -7,10 +7,11 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
  *
  * @param maintenance      the maintenance planned or under way
  * @param minClientVersion the oldest version of the Unity client that may log in ("0": any)
+ * @param testClientVersion the version of the Unity client under internal test, sent to the DEV server; null when none
  * @param updatedAt        the last change (ISO-8601), null before the first one
  */
-@JsonPropertyOrder({"maintenance", "minClientVersion", "updatedAt"})
-public record GameSettings(Maintenance maintenance, String minClientVersion, String updatedAt) {
+@JsonPropertyOrder({"maintenance", "minClientVersion", "testClientVersion", "updatedAt"})
+public record GameSettings(Maintenance maintenance, String minClientVersion, String testClientVersion, String updatedAt) {
 
     /**
      * @param enabled switched on: the game is refused from start (at once when null) to end (until switched off when
@@ -29,7 +30,7 @@ public record GameSettings(Maintenance maintenance, String minClientVersion, Str
     public record MaintenanceRequest(Boolean enabled, String reason, String reasonEn, String start, String end) {
     }
 
-    /** Body of {@code PUT /admin/settings/min-client-version}, e.g. {"version": "0.22"}. */
+    /** Body of {@code PUT /admin/settings/min-client-version} and {@code test-client-version}, e.g. {"version": "0.22"}. */
     public record VersionRequest(String version) {
     }
 }

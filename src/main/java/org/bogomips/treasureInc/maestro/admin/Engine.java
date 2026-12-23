@@ -27,6 +27,9 @@ public interface Engine {
     /** Sets the oldest version of the Unity client that may log in; fails like {@link #sendGift}. */
     Uni<GameSettings> setMinClientVersion(String version);
 
+    /** Sets the version of the Unity client under internal test ("": none); fails like {@link #sendGift}. */
+    Uni<GameSettings> setTestClientVersion(String version);
+
     /** Every event, open or not: {"events": [...]}, as the engine describes them. Fails like {@link #forceSync}. */
     Uni<com.fasterxml.jackson.databind.JsonNode> listEvents();
 

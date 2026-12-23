@@ -286,6 +286,39 @@ public class AdminResourceTest {
     }
 
     @Test
+    public void theClientVersionUnderTestIsSetAndEmptied() {
+        fakeEngine = engineReplying("setTestClientVersion", request -> {
+            String version = request.at("/payload/params/version").asText();
+            if ("0.1".equals(version)) {
+                return mapper.createObjectNode().put("status", 400).put("message", "Bad Request: version must be newer");
+            }
+            ObjectNode reply = settingsReply(false, false, null, "0.31");
+            ((ObjectNode) reply.get("payload")).put("testClientVersion", version.isEmpty() ? null : version);
+            return reply;
+        });
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"version\":\" 0.32 \"}")
+                .when().put("/settings/test-client-version")
+                .then()
+                .statusCode(Response.Status.OK.getStatusCode())
+                .body("minClientVersion", is("0.31"))
+                .body("testClientVersion", is("0.32"));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"version\":\"\"}")
+                .when().put("/settings/test-client-version")
+                .then()
+                .statusCode(Response.Status.OK.getStatusCode())
+                .body("testClientVersion", nullValue());
+        for (String refused : new String[]{"{}", "{\"version\":\"0.1\"}"}) {
+            given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json").body(refused)
+                    .when().put("/settings/test-client-version")
+                    .then().statusCode(Response.Status.BAD_REQUEST.getStatusCode());
+        }
+        given().contentType("application/json").body("{\"version\":\"0.32\"}").when().put("/settings/test-client-version")
+                .then().statusCode(Response.Status.UNAUTHORIZED.getStatusCode());
+    }
+
+    @Test
     void configImportChecksTheFileAndTheConfirmation() {
         given().contentType("application/json").body("{}").when().post("/config/preview")
                 .then().statusCode(Response.Status.UNAUTHORIZED.getStatusCode());
