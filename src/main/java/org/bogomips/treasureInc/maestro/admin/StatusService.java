@@ -28,6 +28,7 @@ public class StatusService {
     public static final String TOTAL_USERS = "totalUsers";
     public static final String CONNECTED_TODAY = "connectedToday";
     public static final String NEW_USERS_TODAY = "newUsersToday";
+    public static final String DESYNCED_USERS = "desyncedUsers";
     public static final String OLDEST_PENDING_SYNC = "oldestPendingSync";
 
     private final GameState gameState;
@@ -72,11 +73,12 @@ public class StatusService {
                             sessions == null ? null : get(counts, Players.Counts::connectedToday), "joueurs"));
                     extra.put(NEW_USERS_TODAY, new Extra("Nouveaux inscrits aujourd'hui",
                             get(counts, Players.Counts::createdToday), "joueurs"));
+                    extra.put(DESYNCED_USERS, new Extra("Joueurs désynchronisés",
+                            get(sessions, SessionSummary::desynced), "joueurs"));
                     extra.put(OLDEST_PENDING_SYNC, new Extra("Plus ancienne donnée non synchronisée",
                             get(sessions, SessionSummary::oldestPendingSyncSeconds), "s"));
                     return new StatusReport(now.toString(),
                             get(sessions, SessionSummary::connected),
-                            get(sessions, SessionSummary::desynced),
                             t.getItem2(),
                             t.getItem3(),
                             extra);

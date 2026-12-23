@@ -34,7 +34,8 @@ public class Metrics {
 
     void register(@Observes StartupEvent ev, MeterRegistry registry) {
         gauge(registry, "maestro.users.connected", "Players with an action in the connection window", StatusReport::connectedUsers);
-        gauge(registry, "maestro.users.desynced", "Players with changes in Redis not yet in PostgreSQL", StatusReport::desyncedUsers);
+        gauge(registry, "maestro.users.desynced", "Players with changes in Redis not yet in PostgreSQL",
+                r -> extra(r, StatusService.DESYNCED_USERS));
         gauge(registry, "maestro.redis.memory.mb", "Memory used by Redis, in MB", StatusReport::redisMemoryMb);
         gauge(registry, "maestro.engine.requests.per.minute", "Requests received by the engine over the last minute", StatusReport::requestsPerMinute);
         gauge(registry, "maestro.users.total", "Registered players", r -> extra(r, StatusService.TOTAL_USERS));

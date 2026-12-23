@@ -218,13 +218,13 @@ Réponse `200` (contrat figé, utilisé par la page d'administration du site web
 {
   "generatedAt": "2026-11-20T10:00:00.456Z",
   "connectedUsers": 12,
-  "desyncedUsers": 3,
   "redisMemoryMb": 4.21,
   "requestsPerMinute": 240.0,
   "extra": {
     "totalUsers":        { "label": "Joueurs inscrits",                      "value": 1532, "unit": "joueurs" },
     "connectedToday":    { "label": "Joueurs connectés aujourd'hui",         "value": 84,   "unit": "joueurs" },
     "newUsersToday":     { "label": "Nouveaux inscrits aujourd'hui",         "value": 17,   "unit": "joueurs" },
+    "desyncedUsers":     { "label": "Joueurs désynchronisés",                "value": 3,    "unit": "joueurs" },
     "oldestPendingSync": { "label": "Plus ancienne donnée non synchronisée", "value": 95,   "unit": "s" }
   }
 }
@@ -236,17 +236,17 @@ Toutes les clés sont toujours présentes : une valeur qui ne peut pas être cal
 |---|---|
 | `generatedAt` | Instant du calcul (ISO-8601, UTC). |
 | `connectedUsers` | Joueurs **connectés** : sessions Redis dont la dernière action (`lastAction`) date de moins de `maestro.status.connected-window` (5 min par défaut). Une session reste dans Redis jusqu'à 1 h après la dernière action : la présence de la clé seule ne veut pas dire que le joueur est en jeu. |
-| `desyncedUsers` | Joueurs **désynchronisés** : sessions Redis marquées `dirty`, c'est-à-dire avec des changements (solde, objets, personnages) pas encore écrits dans PostgreSQL. |
 | `redisMemoryMb` | `used_memory` de `INFO memory`, en Mo (1 Mo = 1 048 576 octets), arrondi à 2 décimales. |
 | `requestsPerMinute` | Requêtes reçues par le **moteur** (toutes instances) sur la dernière minute complète : somme des 6 tranches de 10 s qui précèdent la tranche en cours (donc avec au plus 10 s de retard). C'est la charge du moteur et non celle de Maestro : toute action d'un joueur passe par l'API puis par le moteur, alors que Maestro ne reçoit que les appels d'administration. Les `healthcheck` de l'API comptent aussi. Vaut `0` si le moteur ne publie pas encore ce compteur (version antérieure). |
 
-Les quatre métriques de `extra` :
+Les cinq métriques de `extra` :
 
 | Clé | Libellé | Définition | Pourquoi |
 |---|---|---|---|
 | `totalUsers` | Joueurs inscrits | `count(*)` de la table `users`. | La taille de la base de joueurs, le repère de tous les autres chiffres. |
 | `connectedToday` | Joueurs connectés aujourd'hui | Joueurs distincts dont la dernière connexion (`lastlogin`) date d'aujourd'hui (minuit dans le fuseau `maestro.status.zone`), **ou** dont la session Redis a une action aujourd'hui. `null` si Redis ou PostgreSQL est injoignable. | L'audience du jour. Les sessions Redis complètent `lastlogin`, que le moteur n'écrit que lorsqu'il recharge la session depuis la base. Limite : un joueur connecté avant minuit qui joue encore après n'est compté que tant que sa session est dans Redis (1 h après sa dernière action). |
 | `newUsersToday` | Nouveaux inscrits aujourd'hui | Joueurs dont `createdat` est postérieur à minuit dans le fuseau `maestro.status.zone` (Europe/Paris par défaut, comme les quêtes du moteur). | La création d'un compte est écrite tout de suite en base : chiffre exact, qui montre l'acquisition du jour. |
+| `desyncedUsers` | Joueurs désynchronisés | Sessions Redis marquées `dirty`, c'est-à-dire avec des changements (solde, objets, personnages) pas encore écrits dans PostgreSQL. | Normal qu'il y en ait en cours de jeu : `oldestPendingSync` dit s'il y a un problème. |
 | `oldestPendingSync` | Plus ancienne donnée non synchronisée | Parmi les sessions `dirty`, l'âge (en s) de la plus ancienne dernière écriture en base (`now - lastSync`) ; `0` si rien n'est en attente. C'est un majorant de l'ancienneté des données qui seraient perdues si Redis tombait. | L'alerte de prod la plus utile sur ce cache : en temps normal elle reste sous ~3 min 30 (délai `max-age` + intervalle du job). Au-delà, la synchronisation du moteur est en panne ou en retard. |
 
 Écartées : la latence ou le taux d'erreurs (le moteur ne les publie pas encore), l'uptime (déjà dans `/q/health` et Kubernetes).

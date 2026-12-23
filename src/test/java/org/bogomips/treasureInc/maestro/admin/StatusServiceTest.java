@@ -71,19 +71,19 @@ class StatusServiceTest {
     void followsTheContractOfTheAdminPage() {
         JsonNode n = status(redis, players);
 
-        assertEquals(List.of("generatedAt", "connectedUsers", "desyncedUsers", "redisMemoryMb", "requestsPerMinute", "extra"),
+        assertEquals(List.of("generatedAt", "connectedUsers", "redisMemoryMb", "requestsPerMinute", "extra"),
                 fieldNames(n));
         assertEquals("2026-11-20T23:30:00Z", n.get("generatedAt").asText());
         assertEquals(7, n.get("connectedUsers").asLong());
-        assertEquals(3, n.get("desyncedUsers").asLong());
         assertEquals(12.5, n.get("redisMemoryMb").asDouble());
         assertEquals(240.0, n.get("requestsPerMinute").asDouble());
 
         JsonNode extra = n.get("extra");
-        assertEquals(List.of("totalUsers", "connectedToday", "newUsersToday", "oldestPendingSync"), fieldNames(extra));
+        assertEquals(List.of("totalUsers", "connectedToday", "newUsersToday", "desyncedUsers", "oldestPendingSync"), fieldNames(extra));
         assertEquals(1500, extra.at("/totalUsers/value").asLong());
         assertEquals(80, extra.at("/connectedToday/value").asLong());
         assertEquals(12, extra.at("/newUsersToday/value").asLong());
+        assertEquals(3, extra.at("/desyncedUsers/value").asLong());
         assertEquals(95, extra.at("/oldestPendingSync/value").asLong());
         assertEquals("s", extra.at("/oldestPendingSync/unit").asText());
         extra.forEach(e -> assertFalse(e.get("label").asText().isBlank()));
@@ -99,13 +99,12 @@ class StatusServiceTest {
 
         JsonNode n = status(redisDown, databaseDown);
 
-        assertEquals(List.of("generatedAt", "connectedUsers", "desyncedUsers", "redisMemoryMb", "requestsPerMinute", "extra"),
+        assertEquals(List.of("generatedAt", "connectedUsers", "redisMemoryMb", "requestsPerMinute", "extra"),
                 fieldNames(n));
         assertTrue(n.get("connectedUsers").isNull());
-        assertTrue(n.get("desyncedUsers").isNull());
         assertTrue(n.get("redisMemoryMb").isNull());
         assertTrue(n.get("requestsPerMinute").isNull());
-        for (String key : List.of("totalUsers", "connectedToday", "newUsersToday", "oldestPendingSync")) {
+        for (String key : List.of("totalUsers", "connectedToday", "newUsersToday", "desyncedUsers", "oldestPendingSync")) {
             assertTrue(n.at("/extra/" + key).has("value"), key);
             assertTrue(n.at("/extra/" + key + "/value").isNull(), key);
             assertFalse(n.at("/extra/" + key + "/label").asText().isBlank(), key);

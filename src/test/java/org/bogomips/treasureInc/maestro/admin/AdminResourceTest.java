@@ -106,14 +106,15 @@ public class AdminResourceTest {
                     .statusCode(Response.Status.OK.getStatusCode())
                     .body("generatedAt", notNullValue())
                     .body("connectedUsers", is(4))
-                    .body("desyncedUsers", is(2))
                     .body("redisMemoryMb", greaterThan(0f))
                     .body("requestsPerMinute", is(42.0f))
-                    .body("extra.keySet()", containsInAnyOrder("totalUsers", "connectedToday", "newUsersToday", "oldestPendingSync"))
+                    .body("extra.keySet()", containsInAnyOrder("totalUsers", "connectedToday", "newUsersToday", "desyncedUsers",
+                            "oldestPendingSync"))
                     .body("extra.totalUsers.label", not(emptyOrNullString()))
                     .body("extra.totalUsers.value", is(3))
                     .body("extra.connectedToday.value", is(3))
                     .body("extra.newUsersToday.value", is(2))
+                    .body("extra.desyncedUsers.value", is(2))
                     .body("extra.oldestPendingSync.value", allOf(greaterThanOrEqualTo(2400), lessThan(2460)))
                     .body("extra.oldestPendingSync.unit", is("s"));
         } finally {
