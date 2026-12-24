@@ -17,6 +17,7 @@ import jakarta.ws.rs.core.Response;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 
+import java.util.Base64;
 import java.util.Map;
 
 /** Production administration. Like every endpoint, protected by the X-API-KEY header (see ApiFilter). */
@@ -261,7 +262,104 @@ public class AdminResource {
     }
 
     /**
-     * The configuration the administration edits (events, portals, characters of the game), as a file to import in
+     * Every article of the news, read from the database: {news: [{code, category (update, event or tip), title, titleEn,
+     * summary, summaryEn, image, body, bodyEn, published, sortOrder, publishedAt, updatedAt}]}: the published ones first,
+     * in their order (sortOrder, from 1), then the drafts (publishedAt null) and the archives.
+     */
+    @GET
+    @Path("/news")
+    public Uni<JsonNode> news() {
+        return engine.listNews();
+    }
+
+    /**
+     * Creates the article of this code, not published, or replaces its content: {category, title, titleEn, summary,
+     * summaryEn, image, body, bodyEn}. image, like the pictures of a body, is "upload:&lt;id&gt;" (see
+     * {@link #saveNewsImage}), an https address or the name of a sprite of the client. Never publishes nor moves it.
+     * 400 with what is wrong.
+     */
+    @PUT
+    @Path("/news/{code}")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Uni<Response> saveNews(@PathParam("code") String code, JsonNode article) {
+        if (article == null || !article.isObject()) {
+            return Uni.createFrom().item(error(Response.Status.BAD_REQUEST,
+                    "An article is required: {category, title, titleEn, summary, summaryEn, image, body, bodyEn}"));
+        }
+        ObjectNode body = ((ObjectNode) article.deepCopy()).put("code", code);
+        LOG.infof("event=news_save_requested code=%s", code);
+        return engine.saveNews(body).map(saved -> Response.ok(saved).build());
+    }
+
+    /** Deletes an article for good; 400 when there is none. Its pictures stay. */
+    @DELETE
+    @Path("/news/{code}")
+    public Uni<Response> deleteNews(@PathParam("code") String code) {
+        LOG.infof("event=news_delete_requested code=%s", code);
+        return engine.deleteNews(code).map(deleted -> Response.ok(deleted).build());
+    }
+
+    /**
+     * Publishes an article, publishes an old one again or moves it: {position}, from 1 (the default), the top of the
+     * list; past the end, it is the last one. The published articles are numbered again. Answers like GET /news.
+     */
+    @POST
+    @Path("/news/{code}/publish")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Uni<Response> publishNews(@PathParam("code") String code, JsonNode request) {
+        JsonNode position = request == null ? null : request.get("position");
+        if (position != null && !position.isNull() && (!position.canConvertToInt() || !position.isIntegralNumber()
+                || position.asInt() < 1)) {
+            return Uni.createFrom().item(error(Response.Status.BAD_REQUEST, "position is a whole number from 1"));
+        }
+        int at = position == null || position.isNull() ? 1 : position.asInt();
+        LOG.infof("event=news_publish_requested code=%s position=%d", code, at);
+        return engine.publishNews(code, at).map(news -> Response.ok(news).build());
+    }
+
+    /** Keeps an article aside, to be published again later. Answers like GET /news. */
+    @POST
+    @Path("/news/{code}/unpublish")
+    public Uni<Response> unpublishNews(@PathParam("code") String code) {
+        LOG.infof("event=news_unpublish_requested code=%s", code);
+        return engine.unpublishNews(code).map(news -> Response.ok(news).build());
+    }
+
+    /**
+     * Keeps a picture for the articles: {mime (image/png or image/jpeg), data (base64)}, 600 KB at most. The engine checks
+     * its bytes. Answers {id, image: "upload:&lt;id&gt;", mime, bytes}; the same picture always has the same id.
+     */
+    @POST
+    @Path("/news/images")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Uni<Response> saveNewsImage(JsonNode image) {
+        if (image == null || !image.path("mime").isTextual() || !image.path("data").isTextual()) {
+            return Uni.createFrom().item(error(Response.Status.BAD_REQUEST, "A picture is required: {mime, data (base64)}"));
+        }
+        LOG.infof("event=news_image_save_requested mime=%s characters=%d", image.get("mime").asText().replaceAll("\\s", " "),
+                image.get("data").asText().length());
+        ObjectNode body = image.deepCopy();
+        return engine.saveNewsImage(body.retain("mime", "data")).map(saved -> Response.ok(saved).build());
+    }
+
+    /** The bytes of a picture; 404 when there is none. */
+    @GET
+    @Path("/news/images/{id}")
+    @Produces({"image/png", "image/jpeg", MediaType.APPLICATION_JSON})
+    public Uni<Response> newsImage(@PathParam("id") String id) {
+        return engine.getNewsImage(id).map(image -> {
+            String mime = image.path("mime").asText();
+            if (!"image/png".equals(mime) && !"image/jpeg".equals(mime)) {
+                return error(Response.Status.BAD_GATEWAY, "The engine answered an unexpected picture");
+            }
+            return Response.ok(Base64.getDecoder().decode(image.path("data").asText())).type(mime)
+                    .header("X-Content-Type-Options", "nosniff").build();
+        }).onFailure(Engine.RejectedException.class)
+                .recoverWithItem(t -> error(Response.Status.NOT_FOUND, "Image not found"));
+    }
+
+    /**
+     * The configuration the administration edits (events, portals, characters of the game, news), as a file to import in
      * another environment: see {@link ConfigTransfer#export}.
      */
     @GET
@@ -284,8 +382,8 @@ public class AdminResource {
     }
 
     /**
-     * Applies the chosen items of a file: {config, events, portals, characters, deleteEvents, deletePortals,
-     * confirmation: "IMPORTER"}; see {@link ConfigTransfer#apply}. 400 when the file, the selection or the confirmation
+     * Applies the chosen items of a file: {config, events, portals, characters, news, deleteEvents, deletePortals,
+     * deleteNews, confirmation: "IMPORTER"}; see {@link ConfigTransfer#apply}. 400 when the file, the selection or the confirmation
      * is wrong; 200 with the result of each item otherwise, even when the engine refused some.
      */
     @POST

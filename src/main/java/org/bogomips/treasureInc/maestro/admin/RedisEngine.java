@@ -41,6 +41,13 @@ class RedisEngine implements Engine {
     static final String DELETE_PORTAL = "deletePortal";
     static final String LIST_GAME_CHARACTERS = "listGameCharacters";
     static final String SAVE_GAME_CHARACTER = "saveGameCharacter";
+    static final String LIST_NEWS = "listNews";
+    static final String SAVE_NEWS = "saveNews";
+    static final String DELETE_NEWS = "deleteNews";
+    static final String PUBLISH_NEWS = "publishNews";
+    static final String UNPUBLISH_NEWS = "unpublishNews";
+    static final String SAVE_NEWS_IMAGE = "saveNewsImage";
+    static final String GET_NEWS_IMAGE = "getNewsImage";
 
     private final ReactivePubSubCommands<String> pubsub;
     private final ObjectMapper mapper;
@@ -145,6 +152,45 @@ class RedisEngine implements Engine {
     @Override
     public Uni<JsonNode> saveGameCharacter(JsonNode character) {
         return request(SAVE_GAME_CHARACTER, character, settingsTimeout).map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> listNews() {
+        return request(LIST_NEWS, mapper.createObjectNode(), settingsTimeout).map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> saveNews(JsonNode article) {
+        return request(SAVE_NEWS, article, settingsTimeout).map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> deleteNews(String code) {
+        return request(DELETE_NEWS, mapper.createObjectNode().put("code", code), settingsTimeout)
+                .map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> publishNews(String code, int position) {
+        return request(PUBLISH_NEWS, mapper.createObjectNode().put("code", code).put("position", position), settingsTimeout)
+                .map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> unpublishNews(String code) {
+        return request(UNPUBLISH_NEWS, mapper.createObjectNode().put("code", code), settingsTimeout)
+                .map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> saveNewsImage(JsonNode image) {
+        return request(SAVE_NEWS_IMAGE, image, settingsTimeout).map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> getNewsImage(String id) {
+        return request(GET_NEWS_IMAGE, mapper.createObjectNode().put("id", id), settingsTimeout)
+                .map(reply -> reply.path("payload"));
     }
 
     private GameSettings settings(JsonNode reply) {

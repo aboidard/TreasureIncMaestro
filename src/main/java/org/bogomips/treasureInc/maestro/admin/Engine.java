@@ -63,6 +63,33 @@ public interface Engine {
      */
     Uni<com.fasterxml.jackson.databind.JsonNode> saveGameCharacter(com.fasterxml.jackson.databind.JsonNode character);
 
+    /**
+     * Every article of the news, published or not: {"news": [...]}, the published ones first in their order. Fails like
+     * {@link #forceSync}.
+     */
+    Uni<com.fasterxml.jackson.databind.JsonNode> listNews();
+
+    /** Creates an article (not published) or replaces its content; fails like {@link #sendGift}. */
+    Uni<com.fasterxml.jackson.databind.JsonNode> saveNews(com.fasterxml.jackson.databind.JsonNode article);
+
+    /** Deletes an article; fails like {@link #sendGift} ({@link RejectedException} when there is none). */
+    Uni<com.fasterxml.jackson.databind.JsonNode> deleteNews(String code);
+
+    /**
+     * Publishes an article at this position (from 1), publishes an old one again or moves it: answers like
+     * {@link #listNews}. Fails like {@link #sendGift}.
+     */
+    Uni<com.fasterxml.jackson.databind.JsonNode> publishNews(String code, int position);
+
+    /** Keeps an article aside: answers like {@link #listNews}. Fails like {@link #sendGift}. */
+    Uni<com.fasterxml.jackson.databind.JsonNode> unpublishNews(String code);
+
+    /** Keeps a picture, {mime, data (base64)}: {id, image: "upload:&lt;id&gt;", mime, bytes}. Fails like {@link #sendGift}. */
+    Uni<com.fasterxml.jackson.databind.JsonNode> saveNewsImage(com.fasterxml.jackson.databind.JsonNode image);
+
+    /** A picture, {id, mime, data (base64)}; fails like {@link #sendGift} ({@link RejectedException} when there is none). */
+    Uni<com.fasterxml.jackson.databind.JsonNode> getNewsImage(String id);
+
     class TimeoutException extends RuntimeException {
         public TimeoutException(String type, java.time.Duration timeout) {
             super("The engine did not answer \"" + type + "\" within " + timeout.toMillis() + " ms");
