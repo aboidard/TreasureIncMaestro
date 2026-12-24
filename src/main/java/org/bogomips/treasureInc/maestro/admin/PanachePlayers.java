@@ -9,17 +9,19 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Set;
 
 @ApplicationScoped
 class PanachePlayers implements StatusService.Players {
 
-    /** Both counts in one session, one after the other: a reactive session does not run two queries at once. */
+    /** The counts in one session, one after the other: a reactive session does not run two queries at once. */
     @Override
-    public Uni<Counts> counts(Instant startOfDay) {
-        // the engine writes createdat as a UTC date-time without zone
+    public Uni<Counts> counts(Instant startOfDay, Set<String> activeToday) {
+        // the engine writes createdat and lastlogin as UTC date-times without zone
         Timestamp since = Timestamp.valueOf(LocalDateTime.ofInstant(startOfDay, ZoneOffset.UTC));
         return Panache.withSession(() -> User.count()
                 .flatMap(total -> User.countByCreatedAtGreaterThanOrEqual(since)
-                        .map(today -> new Counts(total, today))));
+                        .flatMap(created -> User.countLoggedInSinceOrAmong(since, activeToday)
+                                .map(connected -> new Counts(total, created, connected)))));
     }
 }

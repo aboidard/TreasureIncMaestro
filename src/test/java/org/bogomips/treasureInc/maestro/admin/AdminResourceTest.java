@@ -91,6 +91,9 @@ public class AdminResourceTest {
                 session(now.minus(Duration.ofMinutes(30)), now.minus(Duration.ofMinutes(40)), true));
         sessions.hset(RedisGameState.SESSIONS_KEY, "00000000004",
                 session(now.minus(Duration.ofMinutes(50)), now.minus(Duration.ofMinutes(50)), false));
+        // TESTADMIN1 logged in today and still has a session: counted once. TESTADMIN3 logged in 3 days ago but is playing.
+        sessions.hset(RedisGameState.SESSIONS_KEY, "TESTADMIN1", session(now, now, false));
+        sessions.hset(RedisGameState.SESSIONS_KEY, "TESTADMIN3", session(now, now, false));
         // the two latest complete buckets: still in the last minute if a bucket ends during the test
         String[] buckets = RedisGameState.lastMinuteBuckets(now);
         redis.value(String.class, Long.class).set(buckets[4], 30L);
@@ -102,14 +105,16 @@ public class AdminResourceTest {
                     .then()
                     .statusCode(Response.Status.OK.getStatusCode())
                     .body("generatedAt", notNullValue())
-                    .body("connectedUsers", is(2))
-                    .body("desyncedUsers", is(2))
+                    .body("connectedUsers", is(4))
                     .body("redisMemoryMb", greaterThan(0f))
                     .body("requestsPerMinute", is(42.0f))
-                    .body("extra.keySet()", containsInAnyOrder("totalUsers", "newUsersToday", "oldestPendingSync"))
+                    .body("extra.keySet()", containsInAnyOrder("totalUsers", "connectedToday", "newUsersToday", "desyncedUsers",
+                            "oldestPendingSync"))
                     .body("extra.totalUsers.label", not(emptyOrNullString()))
                     .body("extra.totalUsers.value", is(3))
+                    .body("extra.connectedToday.value", is(3))
                     .body("extra.newUsersToday.value", is(2))
+                    .body("extra.desyncedUsers.value", is(2))
                     .body("extra.oldestPendingSync.value", allOf(greaterThanOrEqualTo(2400), lessThan(2460)))
                     .body("extra.oldestPendingSync.unit", is("s"));
         } finally {
@@ -278,6 +283,39 @@ public class AdminResourceTest {
                 .then()
                 .statusCode(Response.Status.BAD_REQUEST.getStatusCode())
                 .body("message", containsString("version"));
+    }
+
+    @Test
+    public void theClientVersionUnderTestIsSetAndEmptied() {
+        fakeEngine = engineReplying("setTestClientVersion", request -> {
+            String version = request.at("/payload/params/version").asText();
+            if ("0.1".equals(version)) {
+                return mapper.createObjectNode().put("status", 400).put("message", "Bad Request: version must be newer");
+            }
+            ObjectNode reply = settingsReply(false, false, null, "0.31");
+            ((ObjectNode) reply.get("payload")).put("testClientVersion", version.isEmpty() ? null : version);
+            return reply;
+        });
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"version\":\" 0.32 \"}")
+                .when().put("/settings/test-client-version")
+                .then()
+                .statusCode(Response.Status.OK.getStatusCode())
+                .body("minClientVersion", is("0.31"))
+                .body("testClientVersion", is("0.32"));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"version\":\"\"}")
+                .when().put("/settings/test-client-version")
+                .then()
+                .statusCode(Response.Status.OK.getStatusCode())
+                .body("testClientVersion", nullValue());
+        for (String refused : new String[]{"{}", "{\"version\":\"0.1\"}"}) {
+            given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json").body(refused)
+                    .when().put("/settings/test-client-version")
+                    .then().statusCode(Response.Status.BAD_REQUEST.getStatusCode());
+        }
+        given().contentType("application/json").body("{\"version\":\"0.32\"}").when().put("/settings/test-client-version")
+                .then().statusCode(Response.Status.UNAUTHORIZED.getStatusCode());
     }
 
     @Test

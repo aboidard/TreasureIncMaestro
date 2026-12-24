@@ -126,6 +126,23 @@ public class AdminResource {
     }
 
     /**
+     * Sets the version of the Unity client under internal test on the Play Store: {version}, "" for none. This client
+     * plays on the DEV server: to be emptied before the same build is promoted. The engine refuses (400) a version that
+     * is not newer than the oldest one allowed.
+     */
+    @PUT
+    @Path("/settings/test-client-version")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Uni<Response> setTestClientVersion(GameSettings.VersionRequest request) {
+        if (request == null || request.version() == null) {
+            return Uni.createFrom().item(error(Response.Status.BAD_REQUEST,
+                    "A version is required: {version} (empty: no version under test)"));
+        }
+        LOG.infof("event=test_client_version_requested version=%s", request.version());
+        return engine.setTestClientVersion(request.version().strip()).map(s -> Response.ok(s).build());
+    }
+
+    /**
      * Every event, open or not: {events: [{code, name, nameEn, description, descriptionEn, image, level, biome, floors,
      * kind, partySize, boss, rewards: {gems, money, items, minRarity}, maxPerDay, start, end, enabled, open, sortOrder,
      * updatedAt}]}.

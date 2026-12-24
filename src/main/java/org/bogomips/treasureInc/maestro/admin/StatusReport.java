@@ -9,11 +9,10 @@ import java.util.Map;
  * Body of {@code GET /admin/status}. The shape is a contract with the admin web page: a value that cannot be
  * computed (e.g. Redis down) is null, never missing.
  */
-@JsonPropertyOrder({"generatedAt", "connectedUsers", "desyncedUsers", "redisMemoryMb", "requestsPerMinute", "extra"})
+@JsonPropertyOrder({"generatedAt", "connectedUsers", "redisMemoryMb", "requestsPerMinute", "extra"})
 public record StatusReport(
         String generatedAt,
         Long connectedUsers,
-        Long desyncedUsers,
         Double redisMemoryMb,
         Double requestsPerMinute,
         Map<String, Extra> extra) {

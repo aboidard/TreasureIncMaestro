@@ -129,16 +129,17 @@ l'ont reçu.
 Erreurs : `400` `{"message": …}` quand le cadeau est invalide (la raison donnée par le moteur), `504` si aucun moteur
 ne répond dans `maestro.engine.gift-timeout` (30 s par défaut), `502` si le moteur échoue, `401` sans clé d'API.
 
-### `GET /admin/settings`, `PUT /admin/settings/maintenance`, `PUT /admin/settings/min-client-version` — maintenance et version du client
+### `GET /admin/settings`, `PUT /admin/settings/maintenance`, `PUT /admin/settings/min-client-version`, `PUT /admin/settings/test-client-version` — maintenance et version du client
 
 Les réglages du jeu sont gardés par le moteur (table `app_settings`, recopiée dans la clé Redis `treasure_inc.settings`
-que lit l'API) : Maestro les lit et les change par les requêtes `getSettings`, `setMaintenance` et `setMinClientVersion`
-du moteur. Les trois endpoints répondent les réglages :
+que lit l'API) : Maestro les lit et les change par les requêtes `getSettings`, `setMaintenance`, `setMinClientVersion`
+et `setTestClientVersion` du moteur. Ces endpoints répondent les réglages :
 
 ```json
 {
   "maintenance": { "enabled": true, "active": true, "reason": "Mise à jour du serveur", "reasonEn": "Server update", "start": null, "end": "2026-11-22T12:00:00Z" },
   "minClientVersion": "0.22",
+  "testClientVersion": null,
   "updatedAt": "2026-11-22T10:00:00Z"
 }
 ```
@@ -149,6 +150,10 @@ du moteur. Les trois endpoints répondent les réglages :
   l'API et le moteur refusent les requêtes du jeu (`503` avec la raison) ; l'administration reste servie.
 - `PUT /admin/settings/min-client-version` `{version}` : la plus ancienne version du client Unity
   (`Application.version`, ex. `0.22` ; `0` : toutes) qui peut se connecter. L'API la donne dans `/healthcheck`.
+- `PUT /admin/settings/test-client-version` `{version}` : la version du client en test interne sur le Play Store, à régler
+  sur le Maestro de **production**. Le client qui a exactement cette version joue sur le serveur de DEV, les autres
+  restent en production. `""` : aucune. Elle doit être plus récente que la version minimale (sinon `400`). **À vider
+  avant de promouvoir le build**, sinon les joueurs qui le reçoivent arrivent sur DEV.
 
 Erreurs : `400` `{"message": …}` si le moteur refuse la valeur, `504` sans réponse du moteur dans
 `maestro.engine.settings-timeout` (10 s), `502` s'il répond par une erreur.
@@ -218,12 +223,13 @@ Réponse `200` (contrat figé, utilisé par la page d'administration du site web
 {
   "generatedAt": "2026-11-20T10:00:00.456Z",
   "connectedUsers": 12,
-  "desyncedUsers": 3,
   "redisMemoryMb": 4.21,
   "requestsPerMinute": 240.0,
   "extra": {
     "totalUsers":        { "label": "Joueurs inscrits",                      "value": 1532, "unit": "joueurs" },
+    "connectedToday":    { "label": "Joueurs connectés aujourd'hui",         "value": 84,   "unit": "joueurs" },
     "newUsersToday":     { "label": "Nouveaux inscrits aujourd'hui",         "value": 17,   "unit": "joueurs" },
+    "desyncedUsers":     { "label": "Joueurs désynchronisés",                "value": 3,    "unit": "joueurs" },
     "oldestPendingSync": { "label": "Plus ancienne donnée non synchronisée", "value": 95,   "unit": "s" }
   }
 }
@@ -235,24 +241,25 @@ Toutes les clés sont toujours présentes : une valeur qui ne peut pas être cal
 |---|---|
 | `generatedAt` | Instant du calcul (ISO-8601, UTC). |
 | `connectedUsers` | Joueurs **connectés** : sessions Redis dont la dernière action (`lastAction`) date de moins de `maestro.status.connected-window` (5 min par défaut). Une session reste dans Redis jusqu'à 1 h après la dernière action : la présence de la clé seule ne veut pas dire que le joueur est en jeu. |
-| `desyncedUsers` | Joueurs **désynchronisés** : sessions Redis marquées `dirty`, c'est-à-dire avec des changements (solde, objets, personnages) pas encore écrits dans PostgreSQL. |
 | `redisMemoryMb` | `used_memory` de `INFO memory`, en Mo (1 Mo = 1 048 576 octets), arrondi à 2 décimales. |
 | `requestsPerMinute` | Requêtes reçues par le **moteur** (toutes instances) sur la dernière minute complète : somme des 6 tranches de 10 s qui précèdent la tranche en cours (donc avec au plus 10 s de retard). C'est la charge du moteur et non celle de Maestro : toute action d'un joueur passe par l'API puis par le moteur, alors que Maestro ne reçoit que les appels d'administration. Les `healthcheck` de l'API comptent aussi. Vaut `0` si le moteur ne publie pas encore ce compteur (version antérieure). |
 
-Les trois métriques de `extra` :
+Les cinq métriques de `extra` :
 
 | Clé | Libellé | Définition | Pourquoi |
 |---|---|---|---|
 | `totalUsers` | Joueurs inscrits | `count(*)` de la table `users`. | La taille de la base de joueurs, le repère de tous les autres chiffres. |
+| `connectedToday` | Joueurs connectés aujourd'hui | Joueurs distincts dont la dernière connexion (`lastlogin`) date d'aujourd'hui (minuit dans le fuseau `maestro.status.zone`), **ou** dont la session Redis a une action aujourd'hui. `null` si Redis ou PostgreSQL est injoignable. | L'audience du jour. Les sessions Redis complètent `lastlogin`, que le moteur n'écrit que lorsqu'il recharge la session depuis la base. Limite : un joueur connecté avant minuit qui joue encore après n'est compté que tant que sa session est dans Redis (1 h après sa dernière action). |
 | `newUsersToday` | Nouveaux inscrits aujourd'hui | Joueurs dont `createdat` est postérieur à minuit dans le fuseau `maestro.status.zone` (Europe/Paris par défaut, comme les quêtes du moteur). | La création d'un compte est écrite tout de suite en base : chiffre exact, qui montre l'acquisition du jour. |
+| `desyncedUsers` | Joueurs désynchronisés | Sessions Redis marquées `dirty`, c'est-à-dire avec des changements (solde, objets, personnages) pas encore écrits dans PostgreSQL. | Normal qu'il y en ait en cours de jeu : `oldestPendingSync` dit s'il y a un problème. |
 | `oldestPendingSync` | Plus ancienne donnée non synchronisée | Parmi les sessions `dirty`, l'âge (en s) de la plus ancienne dernière écriture en base (`now - lastSync`) ; `0` si rien n'est en attente. C'est un majorant de l'ancienneté des données qui seraient perdues si Redis tombait. | L'alerte de prod la plus utile sur ce cache : en temps normal elle reste sous ~3 min 30 (délai `max-age` + intervalle du job). Au-delà, la synchronisation du moteur est en panne ou en retard. |
 
-Écartées : les joueurs actifs sur 24 h (`lastLogin` n'est mis à jour en base qu'à la connexion qui recharge la session, le chiffre serait faux pour les joueurs restés en cache), la latence ou le taux d'erreurs (le moteur ne les publie pas encore), l'uptime (déjà dans `/q/health` et Kubernetes).
+Écartées : la latence ou le taux d'erreurs (le moteur ne les publie pas encore), l'uptime (déjà dans `/q/health` et Kubernetes).
 
 ### Métriques Prometheus
 
 Les mêmes valeurs sont publiées sous forme de jauges sur `/q/metrics` (`maestro_users_connected`, `maestro_users_desynced`, `maestro_redis_memory_mb`,
-`maestro_engine_requests_per_minute`, `maestro_users_total`, `maestro_users_new_today`, `maestro_sync_oldest_pending_seconds`).
+`maestro_engine_requests_per_minute`, `maestro_users_total`, `maestro_users_connected_today`, `maestro_users_new_today`, `maestro_sync_oldest_pending_seconds`).
 Une jauge est lue de façon synchrone : elle ne doit pas interroger Redis ou PostgreSQL (clients réactifs). Elle lit donc le dernier résumé, recalculé toutes les `maestro.metrics.refresh` (60 s par défaut) ; une valeur inconnue vaut `NaN`.
 
 ### Configuration
@@ -265,7 +272,7 @@ Une jauge est lue de façon synchrone : elle ne doit pas interroger Redis ou Pos
 | `maestro.engine.gift-timeout` | `30s` | Attente maximale de la réponse à `POST /admin/gifts`. |
 | `maestro.engine.settings-timeout` | `10s` | Attente maximale des réponses de `/admin/settings`. |
 | `maestro.status.connected-window` | `5m` | Fenêtre d'activité d'un joueur « connecté ». |
-| `maestro.status.zone` | `Europe/Paris` | Fuseau du « aujourd'hui » de `newUsersToday`. |
+| `maestro.status.zone` | `Europe/Paris` | Fuseau du « aujourd'hui » de `connectedToday` et `newUsersToday`. |
 | `maestro.metrics.refresh` | `60s` | Rafraîchissement des jauges Prometheus. |
 | `maestro.environment` | `local` | Nom de l'environnement (variable `MAESTRO_ENVIRONMENT`), écrit dans les exports de configuration et affiché à l'import. |
 

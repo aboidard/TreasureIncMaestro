@@ -6,6 +6,7 @@ import io.smallrye.mutiny.Uni;
 import jakarta.persistence.*;
 
 import java.sql.Timestamp;
+import java.util.Collection;
 
 @Entity
 @Table(name = "users")
@@ -62,5 +63,12 @@ public class User extends PanacheEntityBase {
 
     public static Uni<Long> countByCreatedAtGreaterThanOrEqual(Timestamp timestamp) {
         return find("createdAt >= ?1", timestamp).count();
+    }
+
+    /** Users who logged in since {@code timestamp} or whose public key is in {@code publicKeys}, each counted once. */
+    public static Uni<Long> countLoggedInSinceOrAmong(Timestamp timestamp, Collection<String> publicKeys) {
+        return publicKeys.isEmpty()
+                ? count("lastLogin >= ?1", timestamp)
+                : count("lastLogin >= ?1 or publicKey in ?2", timestamp, publicKeys);
     }
 }
