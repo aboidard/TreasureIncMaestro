@@ -129,16 +129,17 @@ l'ont reçu.
 Erreurs : `400` `{"message": …}` quand le cadeau est invalide (la raison donnée par le moteur), `504` si aucun moteur
 ne répond dans `maestro.engine.gift-timeout` (30 s par défaut), `502` si le moteur échoue, `401` sans clé d'API.
 
-### `GET /admin/settings`, `PUT /admin/settings/maintenance`, `PUT /admin/settings/min-client-version` — maintenance et version du client
+### `GET /admin/settings`, `PUT /admin/settings/maintenance`, `PUT /admin/settings/min-client-version`, `PUT /admin/settings/test-client-version` — maintenance et version du client
 
 Les réglages du jeu sont gardés par le moteur (table `app_settings`, recopiée dans la clé Redis `treasure_inc.settings`
-que lit l'API) : Maestro les lit et les change par les requêtes `getSettings`, `setMaintenance` et `setMinClientVersion`
-du moteur. Les trois endpoints répondent les réglages :
+que lit l'API) : Maestro les lit et les change par les requêtes `getSettings`, `setMaintenance`, `setMinClientVersion`
+et `setTestClientVersion` du moteur. Ces endpoints répondent les réglages :
 
 ```json
 {
   "maintenance": { "enabled": true, "active": true, "reason": "Mise à jour du serveur", "reasonEn": "Server update", "start": null, "end": "2026-11-22T12:00:00Z" },
   "minClientVersion": "0.22",
+  "testClientVersion": null,
   "updatedAt": "2026-11-22T10:00:00Z"
 }
 ```
@@ -149,6 +150,10 @@ du moteur. Les trois endpoints répondent les réglages :
   l'API et le moteur refusent les requêtes du jeu (`503` avec la raison) ; l'administration reste servie.
 - `PUT /admin/settings/min-client-version` `{version}` : la plus ancienne version du client Unity
   (`Application.version`, ex. `0.22` ; `0` : toutes) qui peut se connecter. L'API la donne dans `/healthcheck`.
+- `PUT /admin/settings/test-client-version` `{version}` : la version du client en test interne sur le Play Store, à régler
+  sur le Maestro de **production**. Le client qui a exactement cette version joue sur le serveur de DEV, les autres
+  restent en production. `""` : aucune. Elle doit être plus récente que la version minimale (sinon `400`). **À vider
+  avant de promouvoir le build**, sinon les joueurs qui le reçoivent arrivent sur DEV.
 
 Erreurs : `400` `{"message": …}` si le moteur refuse la valeur, `504` sans réponse du moteur dans
 `maestro.engine.settings-timeout` (10 s), `502` s'il répond par une erreur.

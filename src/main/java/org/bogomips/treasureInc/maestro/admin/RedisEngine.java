@@ -32,6 +32,7 @@ class RedisEngine implements Engine {
     static final String GET_SETTINGS = "getSettings";
     static final String SET_MAINTENANCE = "setMaintenance";
     static final String SET_MIN_CLIENT_VERSION = "setMinClientVersion";
+    static final String SET_TEST_CLIENT_VERSION = "setTestClientVersion";
     static final String LIST_EVENTS = "listEvents";
     static final String SAVE_EVENT = "saveEvent";
     static final String DELETE_EVENT = "deleteEvent";
@@ -98,6 +99,12 @@ class RedisEngine implements Engine {
     }
 
     @Override
+    public Uni<GameSettings> setTestClientVersion(String version) {
+        return request(SET_TEST_CLIENT_VERSION, mapper.createObjectNode().put("version", version), settingsTimeout)
+                .map(this::settings);
+    }
+
+    @Override
     public Uni<JsonNode> listEvents() {
         return request(LIST_EVENTS, mapper.createObjectNode(), settingsTimeout).map(reply -> reply.path("payload"));
     }
@@ -145,7 +152,7 @@ class RedisEngine implements Engine {
         JsonNode m = body.path("maintenance");
         return new GameSettings(new GameSettings.Maintenance(m.path("enabled").asBoolean(), m.path("active").asBoolean(),
                 text(m, "reason"), text(m, "reasonEn"), text(m, "start"), text(m, "end")),
-                body.path("minClientVersion").asText("0"), text(body, "updatedAt"));
+                body.path("minClientVersion").asText("0"), text(body, "testClientVersion"), text(body, "updatedAt"));
     }
 
     private static String text(JsonNode node, String field) {

@@ -209,5 +209,10 @@ class ConfigTransferTest {
         public Uni<GameSettings> setMinClientVersion(String version) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public Uni<GameSettings> setTestClientVersion(String version) {
+            throw new UnsupportedOperationException();
+        }
     }
 }
