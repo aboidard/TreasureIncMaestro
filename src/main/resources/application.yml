@@ -15,6 +15,9 @@ quarkus:
     port: 8082
     test-port: 8083
     test-timeout: 10s
+    limits:
+      # an import holds the pictures of the news, in base64 (10 MB by default)
+      max-body-size: 40M
   kubernetes:
     namespace: treasure-inc
     ingress:

@@ -191,29 +191,50 @@ synchronisation, puis dans Redis ; chaque instance du moteur la connaît dans `e
   `rate` : chance du personnage en pour cent, trois décimales au plus, 100 % au total.
 - `DELETE /admin/portals/{code}` : les personnages déjà invoqués restent à leurs joueurs.
 
-Erreurs (évènements et portails) : `400` `{"message": …}` avec la raison donnée par le moteur (ou quand il n'y a rien à
+### `GET /admin/news`, `PUT /admin/news/{code}`, `DELETE /admin/news/{code}` et suivants — nouveautés
+
+Les articles affichés dans le jeu à la connexion sont gardés par le moteur (tables `news_articles` et `news_images`, articles
+publiés recopiés dans la clé Redis `treasure_inc.news`) : une modification est vue par les joueurs sans nouvelle version du
+client.
+
+- `GET /admin/news` : `{news: [{code, category, title, titleEn, summary, summaryEn, image, body, bodyEn, published,
+  sortOrder, publishedAt, updatedAt}]}`, les articles publiés d'abord, dans leur ordre (`sortOrder`, dès 1), puis les brouillons
+  (`publishedAt` à `null`) et les archives.
+- `PUT /admin/news/{code}` `{category (update, event ou tip), title, titleEn, summary, summaryEn, image, body, bodyEn}` : crée
+  l'article, **non publié**, ou remplace son contenu sans toucher à sa publication. Format du contenu : voir le README du moteur.
+- `POST /admin/news/{code}/publish` `{position}` (dès 1, 1 par défaut) : publie l'article, republie un ancien ou le déplace ;
+  `POST /admin/news/{code}/unpublish` : le garde en archive. Les deux renvoient la liste complète.
+- `DELETE /admin/news/{code}` : suppression définitive (ses images restent).
+- `POST /admin/news/images` `{mime (image/png ou image/jpeg), data (base64)}`, 600 Ko au plus : `{id, image: "upload:<id>", mime,
+  bytes}`, `image` étant ce que l'article cite. `GET /admin/news/images/{id}` : les octets, `404` si elle n'existe pas.
+  Une image qui ne sert plus n'est pas supprimée.
+
+Erreurs (évènements, portails et nouveautés) : `400` `{"message": …}` avec la raison donnée par le moteur (ou quand il n'y a rien à
 supprimer), `504` sans réponse dans `maestro.engine.settings-timeout`, `502` s'il répond par une erreur.
 
 ### `GET /admin/config/export`, `POST /admin/config/preview`, `POST /admin/config/import` — copier la configuration d'un environnement à l'autre
 
 Pour recopier la configuration de la production en local ou en DEV, ou appliquer en production des changements
-préparés en DEV. La configuration comprend ce que l'administration modifie : **personnages**, **portails** et
-**évènements**. La maintenance et la version minimale du client restent propres à chaque environnement.
+préparés en DEV. La configuration comprend ce que l'administration modifie : **personnages**, **portails**,
+**évènements** et **nouveautés** (avec les images envoyées que les articles utilisent). La maintenance et la version minimale du client restent propres à chaque environnement.
 Tout passe par le moteur, comme les écrans d'administration (`list*`, `save*`, `delete*`).
 
 - `GET /admin/config/export` : le fichier, `{format: "treasure-inc-config", formatVersion: 1, exportedAt, environment,
-  maestroVersion, characters: [...], portals: [...], events: [...]}`, chaque élément tel que le moteur le liste, sans ce
-  qu'il calcule (`open`, `rates`, `updatedAt`). `environment` vient de `maestro.environment`.
+  maestroVersion, characters: [...], portals: [...], events: [...], news: [...], newsImages: [{id, mime, data}]}`, chaque élément tel que le moteur le liste, sans ce
+  qu'il calcule (`open`, `rates`, `publishedAt`, `updatedAt`). `environment` vient de `maestro.environment`.
 - `POST /admin/config/preview` (corps : le fichier) ne modifie rien : pour chaque élément, `{key, name, status, changes:
   [{field, current, imported}]}`, `status` valant `new`, `changed`, `same`, `missing` (ici mais pas dans le fichier) ou
   `unknown` (personnage absent ici : l'administration n'en ajoute pas), plus un `summary` et le mot de `confirmation`.
-- `POST /admin/config/import` `{config, characters: [num], portals: [code], events: [code], deletePortals: [code],
-  deleteEvents: [code], confirmation: "IMPORTER"}` : n'applique que les éléments choisis, dans cet ordre : personnages,
-  portails, évènements, puis suppressions. Ce qui n'est pas choisi n'est pas touché. Un élément refusé par le moteur
+  Un fichier sans section `news` (exporté avant les nouveautés) ne dit rien des articles : aucun n'est listé, ni supprimable.
+- `POST /admin/config/import` `{config, characters: [num], portals: [code], events: [code], news: [code],
+  deletePortals: [code], deleteEvents: [code], deleteNews: [code], confirmation: "IMPORTER"}` : n'applique que les éléments choisis, dans cet ordre : personnages,
+  portails, évènements, nouveautés (les images d'un article d'abord, puis l'article, publié à sa position ou gardé en
+  archive comme dans le fichier), puis suppressions. Ce qui n'est pas choisi n'est pas touché. Un élément refusé par le moteur
   n'arrête pas les autres : `200` `{applied, failed, results: [{section, key, action, ok, message}]}`.
 
 Erreurs : `400` quand le fichier n'est pas un export, que la sélection cite un élément absent du fichier (ou supprime un
-élément présent dans le fichier) ou que la confirmation n'est pas `IMPORTER`.
+élément présent dans le fichier) ou que la confirmation n'est pas `IMPORTER`. Un fichier peut peser 40 Mo
+(`quarkus.http.limits.max-body-size`), à cause des images.
 
 ### `GET /admin/status` — résumé de production
 
@@ -287,7 +308,7 @@ curl -X PUT -H "X-API-KEY: $MAESTRO_API_KEY" -H "Content-Type: application/json"
   -d '{"enabled": true, "reason": "Mise à jour du serveur", "end": "2026-11-22T12:00:00Z"}'
 ```
 
-Les requêtes Bruno correspondantes sont dans `treasure-inc-conf/rest/T_INC/maestro` (`admin status`, `admin sync`, `admin gifts`).
+Les requêtes Bruno correspondantes sont dans `treasure-inc-conf/rest/T_INC/maestro` (`admin status`, `admin sync`, `admin gifts`, `admin news`).
 
 ## Tests
 

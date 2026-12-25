@@ -19,15 +19,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Export and import of the configuration the administration edits: the events, the portals and the characters of the
- * game, to copy it from one environment to another (the production to a local or DEV one, or changes made in DEV to
+ * Export and import of the configuration the administration edits: the events, the portals, the characters of the
+ * game and the news with the pictures they use, to copy it from one environment to another (the production to a local or DEV one, or changes made in DEV to
  * the production). The maintenance and the oldest client version belong to each environment and are left out.
  * <p>
  * Everything goes through the engine, like the administration screens: the import saves the selected items one by one
- * ({@code saveGameCharacter}, then {@code savePortal}, then {@code saveEvent}), and deletes the events and portals the
- * file does not hold only when asked to.
+ * ({@code saveGameCharacter}, then {@code savePortal}, then {@code saveEvent}, then the news), and deletes the events,
+ * portals and articles the file does not hold only when asked to. A file without the section of the news, exported before
+ * they existed, tells nothing about them: the articles here are neither listed nor deleted.
  */
 @ApplicationScoped
 public class ConfigTransfer {
@@ -42,12 +45,18 @@ public class ConfigTransfer {
     static final String EVENTS = "events";
     static final String PORTALS = "portals";
     static final String CHARACTERS = "characters";
+    static final String NEWS = "news";
+    /** The pictures sent from the administration that the articles of the file use: [{id, mime, data (base64)}]. */
+    static final String NEWS_IMAGES = "newsImages";
+    /** A reference to such a picture, as a cover or in a body. */
+    private static final Pattern UPLOAD = Pattern.compile("upload:([0-9a-f]{32})");
 
     /** Computed by the engine, or by the database: neither exported nor compared. */
     private static final Map<String, Set<String>> COMPUTED = Map.of(
             EVENTS, Set.of("open", "updatedAt"),
             PORTALS, Set.of("rates", "updatedAt"),
-            CHARACTERS, Set.of());
+            CHARACTERS, Set.of(),
+            NEWS, Set.of("publishedAt", "updatedAt"));
 
     /** Numbers compared by value: 10 and 10.0 are the same rate. */
     private static final Comparator<JsonNode> SAME = (a, b) -> {
@@ -73,11 +82,43 @@ public class ConfigTransfer {
 
     /**
      * {format, formatVersion, exportedAt, environment, maestroVersion, events: [...], portals: [...],
-     * characters: [...]}, each item as the engine lists it, without what it computes.
+     * characters: [...], news: [...], newsImages: [{id, mime, data}]}, each item as the engine lists it, without what it
+     * computes.
      */
     public Uni<ObjectNode> export() {
+        return current().flatMap(out -> {
+            Set<String> ids = new LinkedHashSet<>();
+            out.path(NEWS).forEach(article -> ids.addAll(uploads(article)));
+            ArrayNode images = out.putArray(NEWS_IMAGES);
+            Uni<Void> chain = Uni.createFrom().voidItem();
+            for (String id : ids) {
+                chain = chain.flatMap(v -> engine.getNewsImage(id))
+                        .invoke(image -> images.addObject().put("id", id).put("mime", image.path("mime").asText())
+                                .put("data", image.path("data").asText()))
+                        .replaceWithVoid()
+                        // an article may name a picture that is not there
+                        .onFailure(Engine.RejectedException.class).recoverWithNull();
+            }
+            return chain.replaceWith(out);
+        });
+    }
+
+    /** The pictures sent from the administration that an article uses, by id. */
+    private static Set<String> uploads(JsonNode article) {
+        Set<String> ids = new LinkedHashSet<>();
+        for (String field : List.of("image", "body", "bodyEn")) {
+            Matcher m = UPLOAD.matcher(article.path(field).asText(""));
+            while (m.find()) {
+                ids.add(m.group(1));
+            }
+        }
+        return ids;
+    }
+
+    /** The configuration of this environment, without the bytes of the pictures. */
+    private Uni<ObjectNode> current() {
         return engine.listEvents().flatMap(events -> engine.listPortals().flatMap(portals ->
-                engine.listGameCharacters().map(characters -> {
+                engine.listGameCharacters().flatMap(characters -> engine.listNews().map(news -> {
                     ObjectNode out = mapper.createObjectNode()
                             .put("format", FORMAT)
                             .put("formatVersion", FORMAT_VERSION)
@@ -87,21 +128,23 @@ public class ConfigTransfer {
                     out.set(EVENTS, clean(EVENTS, events.path(EVENTS)));
                     out.set(PORTALS, clean(PORTALS, portals.path(PORTALS)));
                     out.set(CHARACTERS, clean(CHARACTERS, characters.path(CHARACTERS)));
+                    out.set(NEWS, clean(NEWS, news.path(NEWS)));
                     return out;
-                })));
+                }))));
     }
 
     /**
      * Compares a file with the configuration of this environment, without changing anything:
-     * {source: {environment, exportedAt, maestroVersion}, confirmation, events|portals|characters:
+     * {source: {environment, exportedAt, maestroVersion}, confirmation, events|portals|characters|news:
      * [{key, name, status (new, changed, same, missing: here but not in the file, unknown: a character this
      * environment does not have, which the import cannot add), changes: [{field, current, imported}]}],
      * summary: {events: {new, changed, same, missing, unknown}, ...}}.
+     * Without a section news in the file, no article is listed, not even as missing.
      * Fails with {@link InvalidFileException} when it is not an export.
      */
     public Uni<ObjectNode> preview(JsonNode file) {
         check(file);
-        return export().map(current -> {
+        return current().map(current -> {
             ObjectNode out = mapper.createObjectNode();
             ObjectNode source = out.putObject("source");
             source.set("environment", file.path("environment").isMissingNode() ? NullNode.instance : file.get("environment"));
@@ -110,8 +153,9 @@ public class ConfigTransfer {
             out.put("environment", environment);
             out.put("confirmation", CONFIRMATION);
             ObjectNode summary = mapper.createObjectNode();
-            for (String section : List.of(CHARACTERS, PORTALS, EVENTS)) {
-                ArrayNode items = diff(section, current.path(section), clean(section, file.path(section)));
+            for (String section : List.of(CHARACTERS, PORTALS, EVENTS, NEWS)) {
+                ArrayNode items = NEWS.equals(section) && !file.path(NEWS).isArray() ? mapper.createArrayNode()
+                        : diff(section, current.path(section), clean(section, file.path(section)));
                 out.set(section, items);
                 ObjectNode counts = summary.putObject(section);
                 for (String status : List.of("new", "changed", "same", "missing", "unknown")) {
@@ -126,15 +170,16 @@ public class ConfigTransfer {
 
     /**
      * Applies the items of the file chosen by {@code request}: {config: the file, events: [codes], portals: [codes],
-     * characters: [nums] to save, deleteEvents: [codes], deletePortals: [codes] to delete, confirmation}. The
-     * characters are saved first (the portals hold some), the deletions come last. An item the engine refuses does
+     * characters: [nums], news: [codes] to save, deleteEvents: [codes], deletePortals: [codes], deleteNews: [codes] to
+     * delete, confirmation}. The characters are saved first (the portals hold some), the deletions come last. An article is
+     * saved after its pictures, then published at its position or kept aside, as in the file. An item the engine refuses does
      * not stop the others: {applied, failed, results: [{section, key, action (save or delete), ok, message}]}.
      * Fails with {@link InvalidFileException} when the file, the selection or the confirmation is wrong.
      */
     public Uni<ObjectNode> apply(JsonNode request) {
         if (request == null || !request.isObject()) {
-            throw new InvalidFileException("An import is required: {config, events, portals, characters, "
-                    + "deleteEvents, deletePortals, confirmation}");
+            throw new InvalidFileException("An import is required: {config, events, portals, characters, news, "
+                    + "deleteEvents, deletePortals, deleteNews, confirmation}");
         }
         if (!CONFIRMATION.equals(request.path("confirmation").asText(null))) {
             throw new InvalidFileException("Type " + CONFIRMATION + " to confirm the import");
@@ -145,8 +190,14 @@ public class ConfigTransfer {
         steps.addAll(saves(CHARACTERS, file, request.path(CHARACTERS), engine::saveGameCharacter));
         steps.addAll(saves(PORTALS, file, request.path(PORTALS), engine::savePortal));
         steps.addAll(saves(EVENTS, file, request.path(EVENTS), engine::saveEvent));
+        Map<String, JsonNode> images = byId(file.path(NEWS_IMAGES));
+        steps.addAll(saves(NEWS, file, request.path(NEWS), article -> saveNews(article, images)));
         steps.addAll(deletes(PORTALS, file, request.path("deletePortals"), engine::deletePortal));
         steps.addAll(deletes(EVENTS, file, request.path("deleteEvents"), engine::deleteEvent));
+        if (!file.path(NEWS).isArray() && !request.path("deleteNews").isEmpty()) {
+            throw new InvalidFileException("The file has no news: no article is deleted");
+        }
+        steps.addAll(deletes(NEWS, file, request.path("deleteNews"), engine::deleteNews));
         LOG.infof("event=config_import_requested source=%s steps=%d", file.path("environment").asText("?"), steps.size());
 
         ArrayNode results = mapper.createArrayNode();
@@ -170,6 +221,38 @@ public class ConfigTransfer {
         });
     }
 
+    /** Saves the pictures of the article the file holds, the article, then publishes it or keeps it aside. */
+    private Uni<JsonNode> saveNews(JsonNode article, Map<String, JsonNode> images) {
+        Uni<Void> pictures = Uni.createFrom().voidItem();
+        for (String id : uploads(article)) {
+            JsonNode image = images.get(id);
+            if (image != null) {
+                pictures = pictures.flatMap(v -> engine.saveNewsImage(mapper.createObjectNode()
+                        .put("mime", image.path("mime").asText()).put("data", image.path("data").asText())))
+                        .invoke(saved -> {
+                            if (!id.equals(saved.path("id").asText())) {
+                                throw new InvalidFileException("The picture " + id + " of the file is damaged");
+                            }
+                        }).replaceWithVoid();
+            }
+        }
+        String code = article.path("code").asText();
+        return pictures.flatMap(v -> engine.saveNews(article)).flatMap(saved -> {
+            if (!article.path("published").isBoolean()) {
+                return Uni.createFrom().item(saved);
+            }
+            return article.get("published").asBoolean()
+                    ? engine.publishNews(code, Math.max(1, article.path("sortOrder").asInt(1)))
+                    : engine.unpublishNews(code);
+        });
+    }
+
+    private static Map<String, JsonNode> byId(JsonNode images) {
+        Map<String, JsonNode> out = new LinkedHashMap<>();
+        images.forEach(i -> out.put(i.path("id").asText(), i));
+        return out;
+    }
+
     private record Step(String section, String key, String action, java.util.function.Supplier<Uni<JsonNode>> call) {
     }
 
@@ -185,7 +268,12 @@ public class ConfigTransfer {
     private List<Step> saves(String section, JsonNode file, JsonNode keys, Function<JsonNode, Uni<JsonNode>> save) {
         Map<String, JsonNode> items = byKey(section, clean(section, file.path(section)));
         List<Step> steps = new ArrayList<>();
-        for (String key : keys(keys, section)) {
+        List<String> selected = new ArrayList<>(keys(keys, section));
+        if (NEWS.equals(section)) {
+            // each one is published at its position: the first ones first
+            selected.sort(Comparator.comparingInt(key -> items.containsKey(key) ? items.get(key).path("sortOrder").asInt() : 0));
+        }
+        for (String key : selected) {
             JsonNode item = items.get(key);
             if (item == null) {
                 throw new InvalidFileException("The file has no " + singular(section) + " " + key);
@@ -226,7 +314,7 @@ public class ConfigTransfer {
         there.forEach((key, item) -> {
             JsonNode mine = here.get(key);
             ObjectNode entry = out.addObject().put("key", key);
-            entry.set("name", item.path("name").isMissingNode() ? NullNode.instance : item.get("name"));
+            entry.set("name", name(section, item));
             ArrayNode changes = mapper.createArrayNode();
             if (mine == null) {
                 entry.put("status", CHARACTERS.equals(section) ? "unknown" : "new");
@@ -248,11 +336,16 @@ public class ConfigTransfer {
         here.forEach((key, item) -> {
             if (!there.containsKey(key)) {
                 ObjectNode entry = out.addObject().put("key", key).put("status", "missing");
-                entry.set("name", item.path("name").isMissingNode() ? NullNode.instance : item.get("name"));
+                entry.set("name", name(section, item));
                 entry.set("changes", mapper.createArrayNode());
             }
         });
         return out;
+    }
+
+    private static JsonNode name(String section, JsonNode item) {
+        JsonNode name = item.get(NEWS.equals(section) ? "title" : "name");
+        return name == null ? NullNode.instance : name;
     }
 
     private static Map<String, JsonNode> byKey(String section, JsonNode items) {
@@ -286,7 +379,7 @@ public class ConfigTransfer {
             throw new InvalidFileException("Unsupported formatVersion " + file.path("formatVersion")
                     + ": this Maestro reads " + FORMAT_VERSION);
         }
-        for (String section : List.of(EVENTS, PORTALS, CHARACTERS)) {
+        for (String section : List.of(EVENTS, PORTALS, CHARACTERS, NEWS, NEWS_IMAGES)) {
             JsonNode items = file.path(section);
             if (!items.isMissingNode() && !items.isArray()) {
                 throw new InvalidFileException(section + " must be a list");
@@ -298,6 +391,7 @@ public class ConfigTransfer {
         return switch (section) {
             case EVENTS -> "event";
             case PORTALS -> "portal";
+            case NEWS -> "article";
             default -> "character";
         };
     }

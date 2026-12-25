@@ -111,6 +111,82 @@ class ConfigTransferTest {
         assertTrue(calls.isEmpty());
     }
 
+    private static final String PICTURE = "0123456789abcdef0123456789abcdef";
+
+    @Test
+    void theNewsAreExportedWithThePicturesTheyUse() {
+        ObjectNode file = transfer.export().await().indefinitely();
+        JsonNode article = file.get("news").get(0);
+        assertEquals("patch", article.get("code").asText());
+        assertTrue(article.get("published").asBoolean());
+        assertFalse(article.has("publishedAt"));
+        assertFalse(article.has("updatedAt"));
+        // used twice, kept once; the picture that is not there any more is left out
+        assertEquals(1, file.get("newsImages").size());
+        assertEquals(PICTURE, file.get("newsImages").get(0).get("id").asText());
+        assertEquals("AAAA", file.get("newsImages").get(0).get("data").asText());
+    }
+
+    @Test
+    void theNewsAreImportedAfterTheirPicturesAndPublishedAtTheirPlace() {
+        ObjectNode file = transfer.export().await().indefinitely();
+        ((ObjectNode) file.get("news").get(0)).put("sortOrder", 2);
+        file.withArray("news").addObject().put("code", "raid").put("title", "Raid").put("published", true).put("sortOrder", 1);
+        ObjectNode request = mapper.createObjectNode().put("confirmation", "IMPORTER");
+        request.set("config", file);
+        request.putArray("news").add("vieux").add("patch").add("raid");
+
+        ObjectNode preview = transfer.preview(file).await().indefinitely();
+        assertEquals("new", status(preview, "news", "raid"));
+        assertEquals("changed", status(preview, "news", "patch"));
+        assertEquals("same", status(preview, "news", "vieux"));
+        assertEquals("Raid", preview.get("news").get(2).get("name").asText());
+        assertFalse(preview.toString().contains("AAAA"));
+
+        calls.clear();
+        ObjectNode result = transfer.apply(request).await().indefinitely();
+        assertEquals(0, result.get("failed").asInt(), result.toString());
+        assertEquals(List.of("saveNews vieux", "unpublishNews vieux", "saveNews raid", "publishNews raid 1",
+                "saveNewsImage", "saveNews patch", "publishNews patch 2"), calls);
+    }
+
+    @Test
+    void aDamagedPictureStopsItsArticleOnly() {
+        ObjectNode file = transfer.export().await().indefinitely();
+        ((ObjectNode) file.get("newsImages").get(0)).put("data", "BBBB");
+        ObjectNode request = mapper.createObjectNode().put("confirmation", "IMPORTER");
+        request.set("config", file);
+        request.putArray("news").add("patch").add("vieux");
+        ObjectNode result = transfer.apply(request).await().indefinitely();
+        assertEquals(1, result.get("failed").asInt());
+        assertFalse(calls.contains("saveNews patch"));
+        assertTrue(calls.contains("saveNews vieux"));
+    }
+
+    @Test
+    void aFileFromBeforeTheNewsLeavesThemAlone() {
+        ObjectNode file = transfer.export().await().indefinitely();
+        file.remove(List.of("news", "newsImages"));
+        ObjectNode preview = transfer.preview(file).await().indefinitely();
+        assertEquals(0, preview.get("news").size());
+        assertEquals(0, preview.get("summary").get("news").get("missing").asInt());
+
+        ObjectNode request = mapper.createObjectNode().put("confirmation", "IMPORTER");
+        request.set("config", file);
+        request.putArray("events").add("noel");
+        assertEquals(1, transfer.apply(request).await().indefinitely().get("applied").asInt());
+        request.putArray("deleteNews").add("patch");
+        assertThrows(ConfigTransfer.InvalidFileException.class, () -> transfer.apply(request));
+
+        // a file that holds only news says that the others are missing, and may delete them once asked to
+        ObjectNode empty = file.deepCopy();
+        empty.putArray("news");
+        assertEquals("missing", status(transfer.preview(empty).await().indefinitely(), "news", "patch"));
+        request.set("config", empty);
+        assertEquals(0, transfer.apply(request).await().indefinitely().get("failed").asInt());
+        assertTrue(calls.contains("deleteNews patch"));
+    }
+
     private static String status(JsonNode preview, String section, String key) {
         for (JsonNode item : preview.get(section)) {
             if (key.equals(item.get("key").asText())) {
@@ -183,6 +259,54 @@ class ConfigTransferTest {
         public Uni<JsonNode> deletePortal(String code) {
             calls.add("deletePortal " + code);
             return Uni.createFrom().item(mapper.createObjectNode().put("code", code));
+        }
+
+        @Override
+        public Uni<JsonNode> listNews() {
+            return Uni.createFrom().item(json("""
+                    {"news": [{"code": "patch", "category": "update", "title": "Patch", "image": "upload:%1$s",
+                      "body": "Texte\\n\\n![x](upload:%1$s)", "bodyEn": "![y](upload:ffffffffffffffffffffffffffffffff)",
+                      "published": true, "sortOrder": 1, "publishedAt": "2026-12-01T00:00:00Z", "updatedAt": null},
+                     {"code": "vieux", "title": "Vieux", "image": null, "body": "b", "published": false, "sortOrder": 0}]}"""
+                    .formatted(PICTURE)));
+        }
+
+        @Override
+        public Uni<JsonNode> saveNews(JsonNode article) {
+            calls.add("saveNews " + article.get("code").asText());
+            return Uni.createFrom().item(article);
+        }
+
+        @Override
+        public Uni<JsonNode> deleteNews(String code) {
+            calls.add("deleteNews " + code);
+            return Uni.createFrom().item(mapper.createObjectNode().put("code", code));
+        }
+
+        @Override
+        public Uni<JsonNode> publishNews(String code, int position) {
+            calls.add("publishNews " + code + " " + position);
+            return listNews();
+        }
+
+        @Override
+        public Uni<JsonNode> unpublishNews(String code) {
+            calls.add("unpublishNews " + code);
+            return listNews();
+        }
+
+        @Override
+        public Uni<JsonNode> saveNewsImage(JsonNode image) {
+            calls.add("saveNewsImage");
+            return Uni.createFrom().item(mapper.createObjectNode()
+                    .put("id", "AAAA".equals(image.get("data").asText()) ? PICTURE : "other"));
+        }
+
+        @Override
+        public Uni<JsonNode> getNewsImage(String id) {
+            return PICTURE.equals(id)
+                    ? Uni.createFrom().item(mapper.createObjectNode().put("id", id).put("mime", "image/png").put("data", "AAAA"))
+                    : Uni.createFrom().failure(new RejectedException("Image not found"));
         }
 
         @Override

@@ -509,6 +509,64 @@ public class AdminResourceTest {
         given().when().get("/characters").then().statusCode(Response.Status.UNAUTHORIZED.getStatusCode());
     }
 
+    @Test
+    void theNewsGoThroughTheEngine() {
+        given().when().get("/news").then().statusCode(Response.Status.UNAUTHORIZED.getStatusCode());
+        given().when().get("/news/images/x").then().statusCode(Response.Status.UNAUTHORIZED.getStatusCode());
+
+        Function<JsonNode, JsonNode> echo = request -> mapper.createObjectNode().put("status", 200).put("message", "OK")
+                .set("payload", request.at("/payload/params"));
+        fakeEngine = engineReplying("saveNews", echo);
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"code\":\"autre\",\"title\":\"Patch\"}")
+                .when().put("/news/patch")
+                .then().statusCode(200).body("code", is("patch")).body("title", is("Patch"));
+        stopFakeEngine();
+
+        fakeEngine = engineReplying("publishNews", echo);
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json").body("{\"position\":2}")
+                .when().post("/news/patch/publish")
+                .then().statusCode(200).body("code", is("patch")).body("position", is(2));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json").body("{\"position\":0}")
+                .when().post("/news/patch/publish")
+                .then().statusCode(400).body("message", containsString("position"));
+        stopFakeEngine();
+
+        fakeEngine = engineReplying("unpublishNews", echo);
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).when().post("/news/patch/unpublish")
+                .then().statusCode(200).body("code", is("patch"));
+        stopFakeEngine();
+
+        fakeEngine = engineReplying("deleteNews", request ->
+                mapper.createObjectNode().put("status", 404).put("message", "Article not found"));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).when().delete("/news/absent")
+                .then().statusCode(400).body("message", containsString("not found"));
+    }
+
+    @Test
+    void theNewsPicturesAreSentInJsonAndReadAsBytes() {
+        fakeEngine = engineReplying("saveNewsImage", request -> mapper.createObjectNode().put("status", 200)
+                .put("message", "OK").set("payload", request.at("/payload/params")));
+        // more than the 600 KB of a picture, in base64
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json")
+                .body("{\"mime\":\"image/png\",\"data\":\"" + "A".repeat(800_000) + "\",\"other\":1}")
+                .when().post("/news/images")
+                .then().statusCode(200).body("mime", is("image/png")).body("$", not(hasKey("other")));
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json").body("{}")
+                .when().post("/news/images").then().statusCode(400);
+        stopFakeEngine();
+
+        fakeEngine = engineReplying("getNewsImage", request -> "a".equals(request.at("/payload/params/id").asText())
+                ? mapper.createObjectNode().put("status", 200).put("message", "OK").set("payload",
+                        mapper.createObjectNode().put("id", "a").put("mime", "image/png").put("data", "AQID"))
+                : mapper.createObjectNode().put("status", 404).put("message", "Image not found"));
+        byte[] bytes = given().header(API_KEY_TEST_HEADER, API_KEY_TEST).when().get("/news/images/a")
+                .then().statusCode(200).contentType("image/png").header("X-Content-Type-Options", "nosniff")
+                .extract().asByteArray();
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new byte[]{1, 2, 3}, bytes);
+        given().header(API_KEY_TEST_HEADER, API_KEY_TEST).when().get("/news/images/b").then().statusCode(404);
+    }
+
     private ObjectNode settingsReply(boolean enabled, boolean active, String reason, String version) {
         ObjectNode body = mapper.createObjectNode().put("status", 200).put("message", "OK");
         ObjectNode payload = body.putObject("payload");

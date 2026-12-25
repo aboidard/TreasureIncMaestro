@@ -8,13 +8,15 @@ import io.quarkus.redis.datasource.ReactiveRedisDataSource;
 import io.quarkus.redis.datasource.pubsub.ReactivePubSubCommands;
 import io.quarkus.redis.datasource.pubsub.ReactivePubSubCommands.ReactiveRedisSubscriber;
 import io.smallrye.mutiny.Uni;
+import io.smallrye.mutiny.subscription.UniEmitter;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -22,11 +24,16 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@code {replyId, payload: {type, params}}} published on the request channel, answered with
  * {@code {replyId, payload: {status, message, payload}}} on the reply channel.
  * The reply channel is shared with the API, which ignores the replyIds it does not know.
+ * One subscription to it serves every request, from the first one on: subscribing for each request lost the answer now
+ * and then, when the requests follow each other closely (the pictures of the news, an import).
  */
 @ApplicationScoped
 class RedisEngine implements Engine {
 
     private static final Logger LOG = Logger.getLogger(RedisEngine.class);
+    /** The redis client loses the confirmation of a subscription now and then: it is asked again after this. */
+    private static final Duration SUBSCRIBE_TIMEOUT = Duration.ofSeconds(1);
+    private static final int SUBSCRIBE_RETRIES = 4;
     static final String FORCE_SYNC = "forceSync";
     static final String SEND_GIFT = "sendGift";
     static final String GET_SETTINGS = "getSettings";
@@ -41,6 +48,13 @@ class RedisEngine implements Engine {
     static final String DELETE_PORTAL = "deletePortal";
     static final String LIST_GAME_CHARACTERS = "listGameCharacters";
     static final String SAVE_GAME_CHARACTER = "saveGameCharacter";
+    static final String LIST_NEWS = "listNews";
+    static final String SAVE_NEWS = "saveNews";
+    static final String DELETE_NEWS = "deleteNews";
+    static final String PUBLISH_NEWS = "publishNews";
+    static final String UNPUBLISH_NEWS = "unpublishNews";
+    static final String SAVE_NEWS_IMAGE = "saveNewsImage";
+    static final String GET_NEWS_IMAGE = "getNewsImage";
 
     private final ReactivePubSubCommands<String> pubsub;
     private final ObjectMapper mapper;
@@ -49,6 +63,10 @@ class RedisEngine implements Engine {
     private final Duration syncTimeout;
     private final Duration giftTimeout;
     private final Duration settingsTimeout;
+    /** The requests whose answer is awaited, by replyId. */
+    private final Map<String, UniEmitter<? super JsonNode>> waiting = new ConcurrentHashMap<>();
+    /** The subscription to the reply channel; null before the first request and once it is lost. */
+    private Uni<ReactiveRedisSubscriber> subscription;
 
     RedisEngine(ReactiveRedisDataSource redis, ObjectMapper mapper,
                 @ConfigProperty(name = "maestro.engine.channels.requests", defaultValue = "message-log") String requestChannel,
@@ -147,6 +165,45 @@ class RedisEngine implements Engine {
         return request(SAVE_GAME_CHARACTER, character, settingsTimeout).map(reply -> reply.path("payload"));
     }
 
+    @Override
+    public Uni<JsonNode> listNews() {
+        return request(LIST_NEWS, mapper.createObjectNode(), settingsTimeout).map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> saveNews(JsonNode article) {
+        return request(SAVE_NEWS, article, settingsTimeout).map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> deleteNews(String code) {
+        return request(DELETE_NEWS, mapper.createObjectNode().put("code", code), settingsTimeout)
+                .map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> publishNews(String code, int position) {
+        return request(PUBLISH_NEWS, mapper.createObjectNode().put("code", code).put("position", position), settingsTimeout)
+                .map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> unpublishNews(String code) {
+        return request(UNPUBLISH_NEWS, mapper.createObjectNode().put("code", code), settingsTimeout)
+                .map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> saveNewsImage(JsonNode image) {
+        return request(SAVE_NEWS_IMAGE, image, settingsTimeout).map(reply -> reply.path("payload"));
+    }
+
+    @Override
+    public Uni<JsonNode> getNewsImage(String id) {
+        return request(GET_NEWS_IMAGE, mapper.createObjectNode().put("id", id), settingsTimeout)
+                .map(reply -> reply.path("payload"));
+    }
+
     private GameSettings settings(JsonNode reply) {
         JsonNode body = reply.path("payload");
         JsonNode m = body.path("maintenance");
@@ -168,32 +225,27 @@ class RedisEngine implements Engine {
         String replyId = "maestro-" + UUID.randomUUID();
         ObjectNode envelope = mapper.createObjectNode().put("replyId", replyId);
         envelope.putObject("payload").put("type", type).set("params", params);
+        AtomicReference<Uni<ReactiveRedisSubscriber>> used = new AtomicReference<>();
         return Uni.createFrom().<JsonNode>emitter(emitter -> {
-                    AtomicReference<ReactiveRedisSubscriber> subscriber = new AtomicReference<>();
-                    AtomicBoolean terminated = new AtomicBoolean();
-                    emitter.onTermination(() -> {
-                        terminated.set(true);
-                        unsubscribe(subscriber.getAndSet(null));
-                    });
+                    waiting.put(replyId, emitter);
+                    emitter.onTermination(() -> waiting.remove(replyId));
                     // subscribed before publishing, so the reply cannot be missed
-                    pubsub.subscribe(replyChannel, message -> {
-                                JsonNode reply = parse(message);
-                                if (reply != null && replyId.equals(reply.path("replyId").asText())) {
-                                    emitter.complete(reply.path("payload"));
-                                }
-                            })
-                            .subscribe().with(s -> {
-                                subscriber.set(s);
-                                if (terminated.get()) {
-                                    unsubscribe(subscriber.getAndSet(null));
-                                    return;
-                                }
-                                LOG.infof("event=engine_request_sent type=%s replyId=%s", type, replyId);
-                                pubsub.publish(requestChannel, envelope.toString())
-                                        .subscribe().with(v -> { }, emitter::fail);
-                            }, emitter::fail);
+                    Uni<ReactiveRedisSubscriber> current = subscription();
+                    used.set(current);
+                    current.subscribe().with(s -> {
+                        LOG.infof("event=engine_request_sent type=%s replyId=%s", type, replyId);
+                        pubsub.publish(requestChannel, envelope.toString())
+                                .subscribe().with(v -> { }, emitter::fail);
+                    }, t -> {
+                        lost(current);
+                        emitter.fail(t);
+                    });
                 })
-                .ifNoItem().after(timeout).failWith(() -> new TimeoutException(type, timeout))
+                .ifNoItem().after(timeout).failWith(() -> {
+                    // the engine is down, or the subscription is dead without saying so: the next request takes a new one
+                    replace(used.get());
+                    return new TimeoutException(type, timeout);
+                })
                 .flatMap(body -> {
                     int status = body.path("status").asInt(500);
                     if (status < 200 || status >= 300) {
@@ -204,6 +256,41 @@ class RedisEngine implements Engine {
                     }
                     return Uni.createFrom().item(body);
                 });
+    }
+
+    private void onReply(String message) {
+        JsonNode reply = parse(message);
+        UniEmitter<? super JsonNode> emitter = reply == null ? null : waiting.remove(reply.path("replyId").asText());
+        if (emitter != null) {
+            emitter.complete(reply.path("payload"));
+        }
+    }
+
+    private synchronized Uni<ReactiveRedisSubscriber> subscription() {
+        if (subscription == null) {
+            subscription = Uni.createFrom()
+                    .deferred(() -> pubsub.subscribe(replyChannel, this::onReply, () -> lost(null), t -> lost(null)))
+                    .ifNoItem().after(SUBSCRIBE_TIMEOUT).fail()
+                    .onFailure().retry().atMost(SUBSCRIBE_RETRIES)
+                    .memoize().indefinitely();
+        }
+        return subscription;
+    }
+
+    /** The subscription ended or failed (null: the current one): the next request subscribes again. */
+    private synchronized void lost(Uni<ReactiveRedisSubscriber> which) {
+        if (which == null || which == subscription) {
+            subscription = null;
+        }
+    }
+
+    /** Leaves the subscription, which stays until the requests under way are over: they may still be answered on it. */
+    private synchronized void replace(Uni<ReactiveRedisSubscriber> old) {
+        if (old != null && old == subscription) {
+            subscription = null;
+            old.onItem().delayIt().by(syncTimeout.compareTo(giftTimeout) > 0 ? syncTimeout : giftTimeout)
+                    .subscribe().with(RedisEngine::unsubscribe, t -> { });
+        }
     }
 
     private JsonNode parse(String message) {
