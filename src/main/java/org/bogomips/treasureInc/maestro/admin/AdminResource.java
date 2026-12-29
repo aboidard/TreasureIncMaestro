@@ -12,11 +12,15 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.Base64;
 import java.util.Map;
 
@@ -31,12 +35,15 @@ public class AdminResource {
     private final Engine engine;
     private final SmallRyeHealthReporter health;
     private final ConfigTransfer config;
+    private final ArenaReports arena;
 
-    public AdminResource(StatusService status, Engine engine, SmallRyeHealthReporter health, ConfigTransfer config) {
+    public AdminResource(StatusService status, Engine engine, SmallRyeHealthReporter health, ConfigTransfer config,
+                         ArenaReports arena) {
         this.status = status;
         this.engine = engine;
         this.health = health;
         this.config = config;
+        this.arena = arena;
     }
 
     /**
@@ -57,6 +64,23 @@ public class AdminResource {
     @Path("/status")
     public Uni<StatusReport> status() {
         return status.status();
+    }
+
+    /**
+     * How the arena is doing: its last weeks (closed or not, prizes sent), who plays, whom they fight and how balanced
+     * it is. week: any day (2026-12-28) of the week whose fights are told, the one under way by default; 400 when it is
+     * not a date. See {@link ArenaReport}.
+     */
+    @GET
+    @Path("/arena")
+    public Uni<Response> arena(@QueryParam("week") String week) {
+        LocalDate day;
+        try {
+            day = week == null || week.isBlank() ? null : LocalDate.parse(week);
+        } catch (DateTimeParseException e) {
+            return Uni.createFrom().item(error(Response.Status.BAD_REQUEST, "week is a date, like 2026-12-28"));
+        }
+        return arena.report(day, Instant.now()).map(report -> Response.ok(report).build());
     }
 
     /** Has the engine write every pending Redis session to PostgreSQL now (it owns that logic and the locks). */
