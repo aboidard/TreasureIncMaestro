@@ -106,6 +106,7 @@ seule requête SQL. Voir « Boîte à cadeaux » dans le README du moteur.
 | Champ | Obligatoire | Sens |
 |---|---|---|
 | `title` | oui | l'intitulé lu par le joueur, 120 caractères au plus |
+| `titleEn`, `titlePt` | non | le même en anglais et en portugais du Brésil, 120 caractères au plus |
 | `reward.gems` | non | gemmes données (0 à 100 000 000) |
 | `reward.money` | non | or donné (0 à 100 000 000) |
 | `reward.items` | non | nombre d'objets générés à la récupération (0 à 100) |
@@ -137,15 +138,15 @@ et `setTestClientVersion` du moteur. Ces endpoints répondent les réglages :
 
 ```json
 {
-  "maintenance": { "enabled": true, "active": true, "reason": "Mise à jour du serveur", "reasonEn": "Server update", "start": null, "end": "2026-11-22T12:00:00Z" },
+  "maintenance": { "enabled": true, "active": true, "reason": "Mise à jour du serveur", "reasonEn": "Server update", "reasonPt": "Atualização do servidor", "start": null, "end": "2026-11-22T12:00:00Z" },
   "minClientVersion": "0.22",
   "testClientVersion": null,
   "updatedAt": "2026-11-22T10:00:00Z"
 }
 ```
 
-- `PUT /admin/settings/maintenance` `{enabled, reason, reasonEn, start, end}` : `reason` (500 caractères au plus) est obligatoire
-  pour activer ; `reasonEn` (sa traduction anglaise, 500 caractères au plus) est facultative : vide, le client affiche `reason` ; `start` et `end` (ISO-8601) sont optionnels. Activée, la maintenance s'applique de `start` (tout de
+- `PUT /admin/settings/maintenance` `{enabled, reason, reasonEn, reasonPt, start, end}` : `reason` (500 caractères au plus) est obligatoire
+  pour activer ; `reasonEn` et `reasonPt` (ses traductions anglaise et portugaise, 500 caractères au plus) sont facultatives : vides, un joueur en anglais lit `reason`, un joueur en portugais lit `reasonEn`, ou à défaut `reason` ; `start` et `end` (ISO-8601) sont optionnels. Activée, la maintenance s'applique de `start` (tout de
   suite sans lui) à `end` (jusqu'à ce qu'on la coupe sans lui) : `active` dit si elle est en cours. Pendant ce temps
   l'API et le moteur refusent les requêtes du jeu (`503` avec la raison) ; l'administration reste servie.
 - `PUT /admin/settings/min-client-version` `{version}` : la plus ancienne version du client Unity
@@ -163,10 +164,10 @@ Erreurs : `400` `{"message": …}` si le moteur refuse la valeur, `504` sans ré
 Les évènements (expéditions limitées dans le temps ou spéciales) sont gardés par le moteur (table `game_events`,
 recopiée dans Redis) : Maestro les lit et les change par les requêtes `listEvents`, `saveEvent` et `deleteEvent`.
 
-- `GET /admin/events` : `{events: [{code, name, description, image, level, biome, floors, kind, partySize, boss,
+- `GET /admin/events` : `{events: [{code, name, nameEn, namePt, description, descriptionEn, descriptionPt, image, level, biome, floors, kind, partySize, boss,
   rewards: {gems, money, items, minRarity}, maxPerDay, start, end, enabled, open, sortOrder, updatedAt}]}`, ouverts ou
   non.
-- `PUT /admin/events/{code}` `{name, description, image, level (1 à 3), biome (mine, garden ou lac), floors (1 à 10),
+- `PUT /admin/events/{code}` `{name, nameEn, namePt, description, descriptionEn, descriptionPt, image, level (1 à 3), biome (mine, garden ou lac), floors (1 à 10),
   kind (expedition par défaut, ou raid), partySize (raid : 1 à 6, 3 par défaut), boss (raid : fulbubulg par défaut),
   rewards: {gems, money, items (0 à 15), minRarity (null, ou common, uncommon, rare, epic, legendary)},
   maxPerDay (0 : sans limite), start, end (ISO-8601 ou null), enabled, sortOrder}` : crée ou remplace l'évènement.
@@ -182,10 +183,10 @@ Les portails sont gardés par le moteur (tables `game_portals` et `game_portal_c
 `deletePortal`. Une modification est écrite **tout de suite** dans PostgreSQL par le moteur, sans attendre la
 synchronisation, puis dans Redis ; chaque instance du moteur la connaît dans `engine.portals.refresh` (30 s).
 
-- `GET /admin/portals` : `{portals: [{code, name, image, cost, currency, enabled, sortOrder, characters: [{num, rate}],
+- `GET /admin/portals` : `{portals: [{code, name, nameEn, namePt, image, cost, currency, enabled, sortOrder, characters: [{num, rate}],
   rates: [{rank, percent}], updatedAt}], characters: [tous les personnages du jeu], rankRates: [chance habituelle de
   chaque rang], multi}`, activés ou non.
-- `PUT /admin/portals/{code}` `{name, image, cost, currency, enabled, sortOrder, characters: [{num, rate}]}` : crée ou
+- `PUT /admin/portals/{code}` `{name, nameEn, namePt, image, cost, currency, enabled, sortOrder, characters: [{num, rate}]}` : crée ou
   remplace le portail. `image` : un sprite du client (`Resources/Portals/<image>`) ou l'URL d'une image, affichée à la
   place des anneaux animés ; `cost` : prix d'un tirage dans `currency` (`gems` par défaut, ou `money` pour l'or) ;
   `rate` : chance du personnage en pour cent, trois décimales au plus, 100 % au total.
@@ -197,10 +198,10 @@ Les articles affichés dans le jeu à la connexion sont gardés par le moteur (t
 publiés recopiés dans la clé Redis `treasure_inc.news`) : une modification est vue par les joueurs sans nouvelle version du
 client.
 
-- `GET /admin/news` : `{news: [{code, category, title, titleEn, summary, summaryEn, image, body, bodyEn, published,
+- `GET /admin/news` : `{news: [{code, category, title, titleEn, titlePt, summary, summaryEn, summaryPt, image, body, bodyEn, bodyPt, published,
   sortOrder, publishedAt, updatedAt}]}`, les articles publiés d'abord, dans leur ordre (`sortOrder`, dès 1), puis les brouillons
   (`publishedAt` à `null`) et les archives.
-- `PUT /admin/news/{code}` `{category (update, event ou tip), title, titleEn, summary, summaryEn, image, body, bodyEn}` : crée
+- `PUT /admin/news/{code}` `{category (update, event ou tip), title, titleEn, titlePt, summary, summaryEn, summaryPt, image, body, bodyEn, bodyPt}` : crée
   l'article, **non publié**, ou remplace son contenu sans toucher à sa publication. Format du contenu : voir le README du moteur.
 - `POST /admin/news/{code}/publish` `{position}` (dès 1, 1 par défaut) : publie l'article, republie un ancien ou le déplace ;
   `POST /admin/news/{code}/unpublish` : le garde en archive. Les deux renvoient la liste complète.

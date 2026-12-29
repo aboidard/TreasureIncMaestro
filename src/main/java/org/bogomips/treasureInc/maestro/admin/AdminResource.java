@@ -95,8 +95,8 @@ public class AdminResource {
     }
 
     /**
-     * Switches the maintenance on or off: {enabled, reason, reasonEn (optional, English), start, end}. While it is under way the API and the engine
-     * refuse the requests of the game (503 with the reason); the administration requests are still served.
+     * Switches the maintenance on or off: {enabled, reason, reasonEn and reasonPt (optional, English and
+     * Portuguese), start, end}. While it is under way the API and the engine refuse the requests of the game (503 with the reason); the administration requests are still served.
      */
     @PUT
     @Path("/settings/maintenance")
@@ -104,7 +104,7 @@ public class AdminResource {
     public Uni<Response> setMaintenance(GameSettings.MaintenanceRequest maintenance) {
         if (maintenance == null || maintenance.enabled() == null) {
             return Uni.createFrom().item(error(Response.Status.BAD_REQUEST,
-                    "A maintenance is required: {enabled, reason, reasonEn, start, end}"));
+                    "A maintenance is required: {enabled, reason, reasonEn, reasonPt, start, end}"));
         }
         LOG.infof("event=maintenance_requested enabled=%s reason=\"%s\" start=%s end=%s", maintenance.enabled(),
                 maintenance.reason(), maintenance.start(), maintenance.end());
@@ -144,8 +144,8 @@ public class AdminResource {
     }
 
     /**
-     * Every event, open or not: {events: [{code, name, nameEn, description, descriptionEn, image, level, biome, floors,
-     * kind, partySize, boss, rewards: {gems, money, items, minRarity}, maxPerDay, start, end, enabled, open, sortOrder,
+     * Every event, open or not: {events: [{code, name, nameEn, namePt, description, descriptionEn,
+     * descriptionPt, image, level, biome, floors, kind, partySize, boss, rewards: {gems, money, items, minRarity}, maxPerDay, start, end, enabled, open, sortOrder,
      * updatedAt}]}.
      */
     @GET
@@ -155,8 +155,8 @@ public class AdminResource {
     }
 
     /**
-     * Creates the event of this code, or replaces it: {name, nameEn, description, descriptionEn, image, level (1 easy to 3 hard), biome
-     * (where its expedition happens, whatever its level: mine by default, garden or lac), floors (1 to 10),
+     * Creates the event of this code, or replaces it: {name, nameEn, namePt, description, descriptionEn, descriptionPt,
+     * image, level (1 easy to 3 hard), biome (where its expedition happens, whatever its level: mine by default, garden or lac), floors (1 to 10),
      * kind (expedition by default, or raid: a party of partySize different characters, 3 by default, fights the boss,
      * fulbubulg by default, in one fight), rewards: {gems, money, items, minRarity (the chest also holds one item of at
      * least this rarity when the end is reached; null: none)}, maxPerDay (0: no limit, 1 by default), start, end
@@ -185,8 +185,8 @@ public class AdminResource {
     }
 
     /**
-     * Every portal, enabled or not, as the engine reads them from the database: {portals: [{code, name, nameEn, image, cost,
-     * currency (gems or money), enabled, sortOrder, characters: [{num, rate}], rates: [{rank, percent}], updatedAt}],
+     * Every portal, enabled or not, as the engine reads them from the database: {portals: [{code, name, nameEn, namePt,
+     * image, cost, currency (gems or money), enabled, sortOrder, characters: [{num, rate}], rates: [{rank, percent}], updatedAt}],
      * characters: [every character of the game: {num, name, rank, stats, skills}], rankRates: [{rank, percent}] the
      * usual chance of each rank, multi: the draws of a multiple summon}.
      */
@@ -197,8 +197,8 @@ public class AdminResource {
     }
 
     /**
-     * Creates the portal of this code, or replaces it: {name, nameEn, image (a sprite of the client or the URL of a picture,
-     * shown instead of the animated rings), cost (price of one draw), currency (gems by default, or money), enabled,
+     * Creates the portal of this code, or replaces it: {name, nameEn, namePt, image (a sprite of the client or the URL of a
+     * picture, shown instead of the animated rings), cost (price of one draw), currency (gems by default, or money), enabled,
      * sortOrder, characters: [{num, rate}]}, rate the chance of the character in percent (three decimals at most, 100
      * in all). The engine writes it to PostgreSQL at once, then to Redis; every engine instance knows it within
      * engine.portals.refresh. 400 with what is wrong.
@@ -227,8 +227,8 @@ public class AdminResource {
     }
 
     /**
-     * Every character of the game, as the engine reads them from the database: {characters: [{num, name, nameEn, rank (D to
-     * SSS), sprite, stats: {for, con, agi, luk} at level 1 with no duplicate, skills: those it has from the start,
+     * Every character of the game, as the engine reads them from the database: {characters: [{num, name, nameEn, namePt,
+     * rank (D to SSS), sprite, stats: {for, con, agi, luk} at level 1 with no duplicate, skills: those it has from the start,
      * tiers: [{duplicates, statsPercent} or {duplicates, skill}]}], skills: [{id, type}] those a character may have,
      * ranks: [{rank, pointsPerLevel, tiers: the tiers of the rank by default, skill null where one is to choose}],
      * levels: {min, max}}.
@@ -240,8 +240,8 @@ public class AdminResource {
     }
 
     /**
-     * Replaces the character of this number: {name, nameEn, rank, sprite, stats: {for, con, agi, luk}, skills: [id], tiers:
-     * [{duplicates, statsPercent} or {duplicates, skill}]}, statsPercent the bonus on all its stats in percent (two
+     * Replaces the character of this number: {name, nameEn, namePt, rank, sprite, stats: {for, con, agi, luk}, skills: [id],
+     * tiers: [{duplicates, statsPercent} or {duplicates, skill}]}, statsPercent the bonus on all its stats in percent (two
      * decimals at most, the tiers reached add up). The engine writes it to PostgreSQL at once, then to Redis; every
      * engine instance knows it within engine.characters.refresh. 400 with what is wrong, or when no character has
      * this number (the administration adds none).
@@ -263,7 +263,7 @@ public class AdminResource {
 
     /**
      * Every article of the news, read from the database: {news: [{code, category (update, event or tip), title, titleEn,
-     * summary, summaryEn, image, body, bodyEn, published, sortOrder, publishedAt, updatedAt}]}: the published ones first,
+     * titlePt, summary, summaryEn, summaryPt, image, body, bodyEn, bodyPt, published, sortOrder, publishedAt, updatedAt}]}: the published ones first,
      * in their order (sortOrder, from 1), then the drafts (publishedAt null) and the archives.
      */
     @GET
@@ -273,8 +273,8 @@ public class AdminResource {
     }
 
     /**
-     * Creates the article of this code, not published, or replaces its content: {category, title, titleEn, summary,
-     * summaryEn, image, body, bodyEn}. image, like the pictures of a body, is "upload:&lt;id&gt;" (see
+     * Creates the article of this code, not published, or replaces its content: {category, title, titleEn, titlePt,
+     * summary, summaryEn, summaryPt, image, body, bodyEn, bodyPt}. image, like the pictures of a body, is "upload:&lt;id&gt;" (see
      * {@link #saveNewsImage}), an https address or the name of a sprite of the client. Never publishes nor moves it.
      * 400 with what is wrong.
      */
@@ -284,7 +284,8 @@ public class AdminResource {
     public Uni<Response> saveNews(@PathParam("code") String code, JsonNode article) {
         if (article == null || !article.isObject()) {
             return Uni.createFrom().item(error(Response.Status.BAD_REQUEST,
-                    "An article is required: {category, title, titleEn, summary, summaryEn, image, body, bodyEn}"));
+                    "An article is required: {category, title, titleEn, titlePt, summary, summaryEn, summaryPt, image, "
+                            + "body, bodyEn, bodyPt}"));
         }
         ObjectNode body = ((ObjectNode) article.deepCopy()).put("code", code);
         LOG.infof("event=news_save_requested code=%s", code);
