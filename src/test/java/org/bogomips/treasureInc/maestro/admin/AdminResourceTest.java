@@ -182,7 +182,7 @@ public class AdminResourceTest {
         given()
                 .header(API_KEY_TEST_HEADER, API_KEY_TEST)
                 .contentType("application/json")
-                .body("{\"title\":\"Lancement du jeu : profitez de ces gemmes gratuites !\","
+                .body("{\"title\":\"Lancement du jeu : profitez de ces gemmes gratuites !\",\"titlePt\":\"Presente\","
                         + "\"reward\":{\"gems\":1000,\"items\":2,\"rarity\":\"epic\"},"
                         + "\"players\":{\"activeDays\":7,\"publicKeys\":[\"12345678900\"]},\"expiresInDays\":30}")
                 .when().post("/gifts")
@@ -193,7 +193,7 @@ public class AdminResourceTest {
 
         JsonNode params = received.get();
         org.junit.jupiter.api.Assertions.assertEquals(mapper.readTree(
-                "{\"title\":\"Lancement du jeu : profitez de ces gemmes gratuites !\","
+                "{\"title\":\"Lancement du jeu : profitez de ces gemmes gratuites !\",\"titlePt\":\"Presente\","
                         + "\"reward\":{\"gems\":1000,\"items\":2,\"rarity\":\"epic\"},"
                         + "\"players\":{\"activeDays\":7,\"publicKeys\":[\"12345678900\"]},\"expiresInDays\":30}"),
                 params, "the gift is sent as it was given, without the fields left out");
@@ -235,7 +235,7 @@ public class AdminResourceTest {
         given()
                 .header(API_KEY_TEST_HEADER, API_KEY_TEST)
                 .contentType("application/json")
-                .body("{\"enabled\":true,\"reason\":\"Mise à jour\",\"reasonEn\":\"Update\",\"start\":null,\"end\":\"2026-11-22T12:00:00Z\"}")
+                .body("{\"enabled\":true,\"reason\":\"Mise à jour\",\"reasonEn\":\"Update\",\"reasonPt\":\"Atualização\",\"start\":null,\"end\":\"2026-11-22T12:00:00Z\"}")
                 .when().put("/settings/maintenance")
                 .then()
                 .statusCode(Response.Status.OK.getStatusCode())
@@ -243,11 +243,13 @@ public class AdminResourceTest {
                 .body("maintenance.active", is(true))
                 .body("maintenance.reason", is("Mise à jour"))
                 .body("maintenance.reasonEn", is("Update"))
+                .body("maintenance.reasonPt", is("Atualização"))
                 .body("minClientVersion", is("0.22"));
 
         org.junit.jupiter.api.Assertions.assertEquals(true, received.get().get("enabled").asBoolean());
         org.junit.jupiter.api.Assertions.assertEquals("2026-11-22T12:00:00Z", received.get().get("end").asText());
         org.junit.jupiter.api.Assertions.assertEquals("Update", received.get().get("reasonEn").asText());
+        org.junit.jupiter.api.Assertions.assertEquals("Atualização", received.get().get("reasonPt").asText());
 
         given().header(API_KEY_TEST_HEADER, API_KEY_TEST).contentType("application/json").body("{}")
                 .when().put("/settings/maintenance")
@@ -572,6 +574,7 @@ public class AdminResourceTest {
         ObjectNode payload = body.putObject("payload");
         payload.putObject("maintenance").put("enabled", enabled).put("active", active).put("reason", reason)
                 .put("reasonEn", reason == null ? null : "Update")
+                .put("reasonPt", reason == null ? null : "Atualização")
                 .putNull("start").put("end", enabled ? "2026-11-22T12:00:00Z" : null);
         payload.put("minClientVersion", version).put("updatedAt", "2026-11-22T10:00:00Z");
         return body;

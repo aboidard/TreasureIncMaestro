@@ -106,7 +106,7 @@ public class ConfigTransfer {
     /** The pictures sent from the administration that an article uses, by id. */
     private static Set<String> uploads(JsonNode article) {
         Set<String> ids = new LinkedHashSet<>();
-        for (String field : List.of("image", "body", "bodyEn")) {
+        for (String field : List.of("image", "body", "bodyEn", "bodyPt")) {
             Matcher m = UPLOAD.matcher(article.path(field).asText(""));
             while (m.find()) {
                 ids.add(m.group(1));

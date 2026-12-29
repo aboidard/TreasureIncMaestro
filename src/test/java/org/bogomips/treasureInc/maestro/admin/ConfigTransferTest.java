@@ -112,6 +112,8 @@ class ConfigTransferTest {
     }
 
     private static final String PICTURE = "0123456789abcdef0123456789abcdef";
+    /** Used by the Portuguese text only. */
+    private static final String PICTURE_PT = "abcdef0123456789abcdef0123456789";
 
     @Test
     void theNewsAreExportedWithThePicturesTheyUse() {
@@ -121,8 +123,10 @@ class ConfigTransferTest {
         assertTrue(article.get("published").asBoolean());
         assertFalse(article.has("publishedAt"));
         assertFalse(article.has("updatedAt"));
-        // used twice, kept once; the picture that is not there any more is left out
-        assertEquals(1, file.get("newsImages").size());
+        // used twice, kept once, with the one of the Portuguese text; the picture that is not there any more is left out
+        assertEquals(2, file.get("newsImages").size());
+        assertEquals(PICTURE_PT, file.get("newsImages").get(1).get("id").asText());
+        assertEquals("Notas", article.get("titlePt").asText());
         assertEquals(PICTURE, file.get("newsImages").get(0).get("id").asText());
         assertEquals("AAAA", file.get("newsImages").get(0).get("data").asText());
     }
@@ -147,7 +151,7 @@ class ConfigTransferTest {
         ObjectNode result = transfer.apply(request).await().indefinitely();
         assertEquals(0, result.get("failed").asInt(), result.toString());
         assertEquals(List.of("saveNews vieux", "unpublishNews vieux", "saveNews raid", "publishNews raid 1",
-                "saveNewsImage", "saveNews patch", "publishNews patch 2"), calls);
+                "saveNewsImage", "saveNewsImage", "saveNews patch", "publishNews patch 2"), calls);
     }
 
     @Test
@@ -266,9 +270,10 @@ class ConfigTransferTest {
             return Uni.createFrom().item(json("""
                     {"news": [{"code": "patch", "category": "update", "title": "Patch", "image": "upload:%1$s",
                       "body": "Texte\\n\\n![x](upload:%1$s)", "bodyEn": "![y](upload:ffffffffffffffffffffffffffffffff)",
+                      "titlePt": "Notas", "bodyPt": "Texto\\n\\n![z](upload:%2$s)",
                       "published": true, "sortOrder": 1, "publishedAt": "2026-12-01T00:00:00Z", "updatedAt": null},
                      {"code": "vieux", "title": "Vieux", "image": null, "body": "b", "published": false, "sortOrder": 0}]}"""
-                    .formatted(PICTURE)));
+                    .formatted(PICTURE, PICTURE_PT)));
         }
 
         @Override
@@ -299,13 +304,18 @@ class ConfigTransferTest {
         public Uni<JsonNode> saveNewsImage(JsonNode image) {
             calls.add("saveNewsImage");
             return Uni.createFrom().item(mapper.createObjectNode()
-                    .put("id", "AAAA".equals(image.get("data").asText()) ? PICTURE : "other"));
+                    .put("id", switch (image.get("data").asText()) {
+                        case "AAAA" -> PICTURE;
+                        case "PPPP" -> PICTURE_PT;
+                        default -> "other";
+                    }));
         }
 
         @Override
         public Uni<JsonNode> getNewsImage(String id) {
-            return PICTURE.equals(id)
-                    ? Uni.createFrom().item(mapper.createObjectNode().put("id", id).put("mime", "image/png").put("data", "AAAA"))
+            return PICTURE.equals(id) || PICTURE_PT.equals(id)
+                    ? Uni.createFrom().item(mapper.createObjectNode().put("id", id).put("mime", "image/png")
+                            .put("data", PICTURE.equals(id) ? "AAAA" : "PPPP"))
                     : Uni.createFrom().failure(new RejectedException("Image not found"));
         }
 
