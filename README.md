@@ -278,6 +278,26 @@ Les cinq métriques de `extra` :
 
 Écartées : la latence ou le taux d'erreurs (le moteur ne les publie pas encore), l'uptime (déjà dans `/q/health` et Kubernetes).
 
+### `GET /admin/arena` — suivi de l'arène
+
+`GET /admin/arena?week=2026-12-28` (n'importe quel jour de la semaine voulue ; sans lui, la semaine en cours). Maestro lit
+en base les tables de l'arène du moteur (`V034__arena.sql`) et les cadeaux de ses clôtures, sans rien écrire. **La puissance
+des équipes n'y figure pas** : elle ne sort pas du moteur.
+
+| Champ | Définition |
+|---|---|
+| `rules` | Réglages du moteur recopiés dans `maestro.arena` : à changer aussi ici si `engine.arena` change. |
+| `teams` | Équipes inscrites à ce jour (`total`), dont celles choisies cette semaine (`chosenThisWeek`) ; les autres sont reconduites. |
+| `weeks` | Les 8 dernières semaines jouées et celle en cours : `state`, `closedAt`, joueurs ayant attaqué, attaques, classés, coffres ouverts, `gifts` (envois du lundi par rareté, `prize` pour le classement, sinon coffre non ouvert ; envoyés, récupérés, gemmes, objets) et `duplicates` (cadeaux reçus en double, toujours 0). |
+| `weeks[].state` | `OPEN` en cours, `CLOSING` finie depuis moins de 15 min, `CLOSED`, `LATE` finie et toujours pas clôturée : les récompenses ne sont pas parties. |
+| `fights`, `days` | Combats de la semaine encore en base, et par jour (heure de Paris) : attaques, joueurs, joueurs ayant utilisé toutes leurs attaques. |
+| `opponents` | Par niveau, contre des joueurs ou contre l'Équipe de Marius (`marius`) : combats et victoires de l'attaquant. |
+| `skills`, `skillTeams` | Par famille de compétences : joueurs qui l'ont dans leur équipe (sur `skillTeams`), combats, victoires, et `gap`, l'écart de victoires en points avec les équipes dans la même situation (même camp, même niveau, joueur ou Marius). |
+
+Le moteur efface les combats de plus de 14 jours à chaque clôture : `days`, `opponents` et `skills` sont vides pour les
+semaines plus anciennes, `weeks` reste. La durée des combats n'est pas enregistrée par le moteur. Erreur : `400` si `week`
+n'est pas une date.
+
 ### Métriques Prometheus
 
 Les mêmes valeurs sont publiées sous forme de jauges sur `/q/metrics` (`maestro_users_connected`, `maestro_users_desynced`, `maestro_redis_memory_mb`,
@@ -295,6 +315,7 @@ Une jauge est lue de façon synchrone : elle ne doit pas interroger Redis ou Pos
 | `maestro.engine.settings-timeout` | `10s` | Attente maximale des réponses de `/admin/settings`. |
 | `maestro.status.connected-window` | `5m` | Fenêtre d'activité d'un joueur « connecté ». |
 | `maestro.status.zone` | `Europe/Paris` | Fuseau du « aujourd'hui » de `connectedToday` et `newUsersToday`. |
+| `maestro.arena.*` | `5`, `10`, `75/50/25` | Règles de l'arène, égales à celles de `engine.arena` : attaques par jour, attaques pour être classé, victoires visées par niveau. |
 | `maestro.metrics.refresh` | `60s` | Rafraîchissement des jauges Prometheus. |
 | `maestro.environment` | `local` | Nom de l'environnement (variable `MAESTRO_ENVIRONMENT`), écrit dans les exports de configuration et affiché à l'import. |
 

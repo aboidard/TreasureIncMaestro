@@ -56,6 +56,12 @@ maestro:
     connected-window: 5m
     # the time zone whose midnight starts the day of "connectedToday" and "newUsersToday"
     zone: Europe/Paris
+  arena:
+    # rules of the arena that GET /admin/arena needs, to keep equal to engine.arena in the application.yml of the engine:
+    # attacks-per-day, ranking.min-attacks and levels.*.win-percent
+    attacks-per-day: 5
+    min-attacks: 10
+    win-percent: { easy: 75, balanced: 50, hard: 25 }
   metrics:
     # how often the Prometheus gauges (/q/metrics) are refreshed from GET /admin/status
     refresh: 60s
