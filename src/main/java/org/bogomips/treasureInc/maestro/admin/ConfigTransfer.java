@@ -66,6 +66,10 @@ public class ConfigTransfer {
         return a.equals(b) ? 0 : 1;
     };
 
+    /** What the engine keeps as it is when a saved portal does not have it: a file from before the guarantee and the tokens. */
+    private static final List<String> KEPT_OF_PORTAL = List.of("pityRank", "pityDraws", "tokens");
+    private static final String EXCHANGE_FROM = "exchangeFrom";
+
     private final Engine engine;
     private final ObjectMapper mapper;
     private final String environment;
@@ -311,8 +315,9 @@ public class ConfigTransfer {
         Map<String, JsonNode> here = byKey(section, current);
         Map<String, JsonNode> there = byKey(section, imported);
         ArrayNode out = mapper.createArrayNode();
-        there.forEach((key, item) -> {
+        there.forEach((key, read) -> {
             JsonNode mine = here.get(key);
+            JsonNode item = PORTALS.equals(section) && mine != null ? withKept(read, mine) : read;
             ObjectNode entry = out.addObject().put("key", key);
             entry.set("name", name(section, item));
             ArrayNode changes = mapper.createArrayNode();
@@ -338,6 +343,29 @@ public class ConfigTransfer {
                 ObjectNode entry = out.addObject().put("key", key).put("status", "missing");
                 entry.set("name", name(section, item));
                 entry.set("changes", mapper.createArrayNode());
+            }
+        });
+        return out;
+    }
+
+    /** The portal of the file as the engine will save it: the fields it lacks keep the value of this environment. */
+    private static JsonNode withKept(JsonNode portal, JsonNode current) {
+        ObjectNode out = portal.deepCopy();
+        for (String field : KEPT_OF_PORTAL) {
+            if (!out.has(field) && current.has(field)) {
+                out.set(field, current.get(field));
+            }
+        }
+        Map<String, JsonNode> dates = new LinkedHashMap<>();
+        current.path(CHARACTERS).forEach(c -> {
+            if (c.has(EXCHANGE_FROM)) {
+                dates.put(c.path("num").asText(), c.get(EXCHANGE_FROM));
+            }
+        });
+        out.path(CHARACTERS).forEach(c -> {
+            JsonNode date = dates.get(c.path("num").asText());
+            if (date != null && !c.has(EXCHANGE_FROM) && c instanceof ObjectNode character) {
+                character.set(EXCHANGE_FROM, date);
             }
         });
         return out;
