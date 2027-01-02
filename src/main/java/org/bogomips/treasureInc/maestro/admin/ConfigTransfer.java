@@ -66,8 +66,8 @@ public class ConfigTransfer {
         return a.equals(b) ? 0 : 1;
     };
 
-    /** What the engine keeps as it is when a saved portal does not have it: a file from before the guarantee and the tokens. */
-    private static final List<String> KEPT_OF_PORTAL = List.of("pityRank", "pityDraws", "tokens");
+    /** What the engine keeps as it is when a saved portal does not have it: a file from before these settings. */
+    private static final List<String> KEPT_OF_PORTAL = List.of("pityRank", "pityDraws", "tokens", "dailyDiscount");
     private static final String EXCHANGE_FROM = "exchangeFrom";
 
     private final Engine engine;

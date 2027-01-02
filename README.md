@@ -184,15 +184,16 @@ Les portails sont gardés par le moteur (tables `game_portals` et `game_portal_c
 synchronisation, puis dans Redis ; chaque instance du moteur la connaît dans `engine.portals.refresh` (30 s).
 
 - `GET /admin/portals` : `{portals: [{code, name, nameEn, namePt, image, cost, currency, enabled, sortOrder, pityRank, pityDraws,
-  tokens, characters: [{num, rate, featured, exchangeFrom}], rates: [{rank, percent}], updatedAt}], characters: [tous les personnages du jeu], rankRates: [chance habituelle de
+  tokens, dailyDiscount, characters: [{num, rate, featured, exchangeFrom}], rates: [{rank, percent}], updatedAt}], characters: [tous les personnages du jeu], rankRates: [chance habituelle de
   chaque rang], multi}`, activés ou non.
-- `PUT /admin/portals/{code}` `{name, nameEn, namePt, image, cost, currency, enabled, sortOrder, pityRank, pityDraws, tokens,
+- `PUT /admin/portals/{code}` `{name, nameEn, namePt, image, cost, currency, enabled, sortOrder, pityRank, pityDraws, tokens, dailyDiscount,
   characters: [{num, rate, featured, exchangeFrom}]}` : crée ou
   remplace le portail. `image` : un sprite du client (`Resources/Portals/<image>`) ou l'URL d'une image, affichée à la
   place des anneaux animés ; `cost` : prix d'un tirage dans `currency` (`gems` par défaut, ou `money` pour l'or) ;
   `rate` : chance du personnage en pour cent, trois décimales au plus, 100 % au total ;
   `pityRank` et `pityDraws` : la garantie (ce rang ou mieux, au plus tard à ce tirage ; `null` tous les deux : aucune) ;
-  `tokens` : jetons d'invocation gagnés par tirage ; `exchangeFrom` : date à partir de laquelle le personnage s'achète avec des
+  `tokens` : jetons d'invocation gagnés par tirage ; `dailyDiscount` : une fois par jour et par joueur, un tirage simple à 10 % du prix
+  (portails en gemmes seulement) ; `exchangeFrom` : date à partir de laquelle le personnage s'achète avec des
   jetons (`null` : tout de suite). Un de ces champs **absent** garde sa valeur, et l'aperçu d'un import n'y voit pas de changement.
 - `DELETE /admin/portals/{code}` : les personnages déjà invoqués restent à leurs joueurs.
 

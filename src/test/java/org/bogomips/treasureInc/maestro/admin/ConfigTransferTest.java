@@ -66,17 +66,17 @@ class ConfigTransferTest {
         ObjectNode portal = (ObjectNode) file.get("portals").get(0);
         assertEquals("SS", portal.get("pityRank").asText());
         assertEquals("2027-01-31T00:00:00Z", portal.get("characters").get(0).get("exchangeFrom").asText());
-        portal.remove(List.of("pityRank", "pityDraws", "tokens"));
+        portal.remove(List.of("pityRank", "pityDraws", "tokens", "dailyDiscount"));
         ((ObjectNode) portal.get("characters").get(0)).remove("exchangeFrom");
         assertEquals("same", status(transfer.preview(file).await().indefinitely(), "portals", "base"));
 
         // null is a value: it takes the guarantee away
-        portal.putNull("pityRank").putNull("pityDraws").put("tokens", 5);
+        portal.putNull("pityRank").putNull("pityDraws").put("tokens", 5).put("dailyDiscount", false);
         ((ObjectNode) portal.get("characters").get(0)).putNull("exchangeFrom");
         JsonNode changes = transfer.preview(file).await().indefinitely().get("portals").get(0).get("changes");
         List<String> fields = new ArrayList<>();
         changes.forEach(c -> fields.add(c.get("field").asText()));
-        assertEquals(List.of("pityRank", "pityDraws", "tokens", "characters"), fields);
+        assertEquals(List.of("pityRank", "pityDraws", "tokens", "dailyDiscount", "characters"), fields);
     }
 
     @Test
@@ -241,7 +241,7 @@ class ConfigTransferTest {
         public Uni<JsonNode> listPortals() {
             return Uni.createFrom().item(json("""
                     {"portals": [{"code": "base", "name": "Base", "cost": 100, "currency": "gems",
-                      "pityRank": "SS", "pityDraws": 80, "tokens": 10,
+                      "pityRank": "SS", "pityDraws": 80, "tokens": 10, "dailyDiscount": true,
                       "characters": [{"num": 1, "rate": 100.0, "exchangeFrom": "2027-01-31T00:00:00Z"}], "rates": [{"rank": "D", "percent": 100.0}], "updatedAt": null},
                      {"code": "vieux", "name": "Vieux", "cost": 1, "currency": "money", "characters": []}],
                      "characters": [], "rankRates": [], "multi": 10}"""));
