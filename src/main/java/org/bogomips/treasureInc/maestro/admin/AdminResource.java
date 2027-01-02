@@ -211,7 +211,7 @@ public class AdminResource {
     /**
      * Every portal, enabled or not, as the engine reads them from the database: {portals: [{code, name, nameEn, namePt,
      * image, cost, currency (gems or money), enabled, sortOrder, pityRank,
-     * pityDraws, tokens, characters: [{num, rate, featured, exchangeFrom}], rates: [{rank, percent}], updatedAt}],
+     * pityDraws, tokens, dailyDiscount, characters: [{num, rate, featured, exchangeFrom}], rates: [{rank, percent}], updatedAt}],
      * characters: [every character of the game: {num, name, rank, stats, skills}], rankRates: [{rank, percent}] the
      * usual chance of each rank, multi: the draws of a multiple summon}.
      */
@@ -225,9 +225,9 @@ public class AdminResource {
      * Creates the portal of this code, or replaces it: {name, nameEn, namePt, image (a sprite of the client or the URL of a
      * picture, shown instead of the animated rings), cost (price of one draw), currency (gems by default, or money), enabled,
      * sortOrder, pityRank and pityDraws (the guarantee: this rank or better at this draw at the latest; both null: none),
-     * tokens (given by each draw), characters: [{num, rate, featured, exchangeFrom}]}, rate the chance of the character in
+     * tokens (given by each draw), dailyDiscount (one single draw a day at a tenth of the price; only in gems), characters: [{num, rate, featured, exchangeFrom}]}, rate the chance of the character in
      * percent (three decimals at most, 100 in all), exchangeFrom when it may be bought with tokens (null: at once). Without
-     * pityRank, pityDraws, tokens or exchangeFrom, the engine keeps their value. The engine writes it to PostgreSQL at once, then to Redis; every engine instance knows it within
+     * pityRank, pityDraws, tokens, dailyDiscount or exchangeFrom, the engine keeps their value. The engine writes it to PostgreSQL at once, then to Redis; every engine instance knows it within
      * engine.portals.refresh. 400 with what is wrong.
      */
     @PUT
